@@ -1,0 +1,154 @@
+/* Masterclass 1re — serveur : site, connexion avec Discord, sauvegarde de la progression, bot. */
+require("./lib/env");
+const express = require("express");
+const crypto = require("crypto");
+const path = require("path");
+const { db, save } = require("./lib/db");
+const site = require("./lib/site");
+const { profile, leaderboard, rankOf, displayName, avatarUrl } = require("./lib/profile");
+
+const env = k => (process.env[k] || "").trim();
+const CFG = {
+  clientId: env("DISCORD_CLIENT_ID"),
+  clientSecret: env("DISCORD_CLIENT_SECRET"),
+  botToken: env("DISCORD_BOT_TOKEN"),
+  guildId: env("DISCORD_GUILD_ID"),
+  invite: env("DISCORD_INVITE") || "",
+  publicUrl: (env("PUBLIC_URL") || `http://localhost:${env("PORT") || 3000}`).replace(/\/+$/, ""),
+  port: +(env("PORT") || 3000),
+  announce: env("ANNOUNCE_CHANNEL_ID")
+};
+const missing = ["clientId", "clientSecret", "botToken"].filter(k => !CFG[k]);
+if (missing.length) { console.error("\n❌ Il manque des infos dans le fichier .env : " + missing.join(", ") + "\n"); process.exit(1); }
+const REDIRECT = CFG.publicUrl + "/auth/callback";
+const SECURE = CFG.publicUrl.startsWith("https://");
+const API = "https://discord.com/api/v10";
+
+async function discord(pathname, opts = {}) {
+  const r = await fetch(API + pathname, { ...opts, headers: { "User-Agent": "MasterclassBot (https://discord.com, 1.0)", ...(opts.headers || {}) } });
+  const text = await r.text(); let data = null; try { data = text ? JSON.parse(text) : null; } catch (e) { data = text; }
+  return { status: r.status, ok: r.ok, data };
+}
+async function resolveGuild() {
+  if (CFG.guildId) return CFG.guildId;
+  const code = (CFG.invite.match(/(?:discord\.gg|discord(?:app)?\.com\/invite)\/([\w-]+)/) || [])[1] || CFG.invite;
+  if (!code) return null;
+  const r = await discord(`/invites/${code}`);
+  if (r.ok && r.data && r.data.guild) { CFG.guildId = r.data.guild.id; console.log(`✔ Serveur Discord trouvé grâce à l'invitation : ${r.data.guild.name} (${CFG.guildId})`); }
+  else console.warn("⚠ Impossible de lire l'invitation Discord " + code + " : vérifie DISCORD_INVITE.");
+  return CFG.guildId;
+}
+
+const bot = require("./bot")(CFG);
+
+/* ---------------- sessions (cookie signé) ---------------- */
+const COOKIE = "mc_sid";
+const sign = v => v + "." + crypto.createHmac("sha256", db.secret).update(v).digest("base64url");
+const unsign = s => { if (!s) return null; const i = s.lastIndexOf("."); if (i < 0) return null; const v = s.slice(0, i); const good = sign(v); return good.length === s.length && crypto.timingSafeEqual(Buffer.from(good), Buffer.from(s)) ? v : null; };
+function cookies(req) { const o = {}; (req.headers.cookie || "").split(";").forEach(p => { const i = p.indexOf("="); if (i > 0) o[p.slice(0, i).trim()] = decodeURIComponent(p.slice(i + 1).trim()); }); return o; }
+function setCookie(res, name, val, maxAge) {
+  const parts = [`${name}=${encodeURIComponent(val)}`, "Path=/", "HttpOnly", "SameSite=Lax", `Max-Age=${maxAge}`]; if (SECURE) parts.push("Secure");
+  const prev = res.getHeader("Set-Cookie"); res.setHeader("Set-Cookie", [...(Array.isArray(prev) ? prev : prev ? [prev] : []), parts.join("; ")]);
+}
+function currentUser(req) {
+  const sid = unsign(cookies(req)[COOKIE]); if (!sid) return null;
+  const s = db.sessions[sid]; if (!s || s.exp < Date.now()) return null;
+  return db.users[s.uid] ? { sid, uid: s.uid } : null;
+}
+const needAuth = (req, res, next) => { const u = currentUser(req); if (!u) return res.status(401).json({ error: "non connecté" }); req.uid = u.uid; req.sid = u.sid; next(); };
+
+/* ---------------- application web ---------------- */
+const app = express();
+app.disable("x-powered-by");
+app.set("trust proxy", 1);
+app.use((req, res, next) => { res.setHeader("X-Content-Type-Options", "nosniff"); res.setHeader("Referrer-Policy", "same-origin"); next(); });
+app.use(express.json({ limit: "2mb" }));
+
+// 1) bouton « Se connecter avec Discord »
+app.get("/auth/login", (req, res) => {
+  const state = crypto.randomBytes(16).toString("hex");
+  setCookie(res, "mc_state", state, 600);
+  const q = new URLSearchParams({ client_id: CFG.clientId, response_type: "code", redirect_uri: REDIRECT, scope: "identify guilds.join", state, prompt: "none" });
+  res.redirect("https://discord.com/oauth2/authorize?" + q);
+});
+
+// 2) Discord renvoie l'élève ici
+app.get("/auth/callback", async (req, res) => {
+  const fail = (msg) => res.redirect("/#compte?erreur=" + encodeURIComponent(msg));
+  try {
+    if (req.query.error) return fail("Connexion annulée.");
+    const st = cookies(req).mc_state;
+    if (!req.query.code || !st || st !== req.query.state) return fail("La connexion a expiré, réessaie.");
+    setCookie(res, "mc_state", "", 0);
+    const tok = await discord("/oauth2/token", {
+      method: "POST", headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({ client_id: CFG.clientId, client_secret: CFG.clientSecret, grant_type: "authorization_code", code: String(req.query.code), redirect_uri: REDIRECT })
+    });
+    if (!tok.ok) { console.warn("Échange du code refusé :", tok.status, tok.data); return fail("Discord a refusé la connexion (vérifie l'adresse de redirection dans le portail Discord)."); }
+    const me = await discord("/users/@me", { headers: { Authorization: "Bearer " + tok.data.access_token } });
+    if (!me.ok) return fail("Impossible de lire ton profil Discord.");
+    const u = me.data, isNew = !db.users[u.id];
+    db.users[u.id] = { ...(db.users[u.id] || { created: Date.now() }), id: u.id, username: u.username, global_name: u.global_name || null, avatar: u.avatar || null, lastLogin: Date.now() };
+
+    // 3) on le fait rejoindre le serveur Discord automatiquement
+    let joined = "already";
+    const gid = await resolveGuild();
+    if (gid) {
+      const j = await discord(`/guilds/${gid}/members/${u.id}`, { method: "PUT", headers: { Authorization: "Bot " + CFG.botToken, "Content-Type": "application/json" }, body: JSON.stringify({ access_token: tok.data.access_token }) });
+      if (j.status === 201) joined = "new"; else if (j.status === 204) joined = "already";
+      else { joined = "fail"; console.warn("⚠ Ajout au serveur refusé (" + j.status + ") :", JSON.stringify(j.data), "→ le bot est-il bien sur le serveur ?"); }
+    }
+    db.users[u.id].inGuild = joined !== "fail";
+
+    const sid = crypto.randomBytes(24).toString("hex");
+    db.sessions[sid] = { uid: u.id, exp: Date.now() + 30 * 864e5 };
+    save();
+    setCookie(res, COOKIE, sign(sid), 30 * 86400);
+    bot.onLinked(u.id, { isNew, joined }).catch(e => console.warn("bot.onLinked :", e.message));
+    res.redirect("/#compte?" + (joined === "new" ? "bienvenue" : "ok"));
+  } catch (e) { console.error(e); fail("Erreur inattendue pendant la connexion."); }
+});
+
+app.post("/auth/logout", (req, res) => { const u = currentUser(req); if (u) { delete db.sessions[u.sid]; save(); } setCookie(res, COOKIE, "", 0); res.json({ ok: true }); });
+
+/* ---------------- API utilisée par le site ---------------- */
+app.get("/api/config", (req, res) => res.json({ discord: true, invite: CFG.invite || null, bot: bot.info() }));
+
+app.get("/api/me", (req, res) => {
+  const cu = currentUser(req); if (!cu) return res.json({ user: null });
+  req.uid = cu.uid;
+  const p = profile(req.uid);
+  res.json({ user: { id: p.user.id, name: displayName(p.user), username: p.user.username, avatar: avatarUrl(p.user), inGuild: !!p.user.inGuild },
+    total: p.total, siteXp: p.stats.xp, discord: p.discord, level: p.level, stats: p.stats, rank: rankOf(req.uid), levels: site.LEVELS });
+});
+
+app.get("/api/progress", needAuth, (req, res) => { const p = db.progress[req.uid]; res.json({ state: p ? p.state : null, updated: p ? p.updated : null }); });
+
+app.post("/api/progress", needAuth, (req, res) => {
+  const inc = req.body && req.body.state;
+  if (!inc || typeof inc !== "object" || Array.isArray(inc)) return res.status(400).json({ error: "progression invalide" });
+  const before = profile(req.uid);
+  const prev = db.progress[req.uid];
+  const merged = site.merge(inc, prev && prev.state, !!req.body.first);
+  db.progress[req.uid] = { state: merged, updated: Date.now() };
+  save();
+  const after = profile(req.uid);
+  if (after.level.i > before.level.i) bot.onLevelUp(req.uid, after).catch(() => {});
+  res.json({ state: merged, total: after.total, level: after.level });
+});
+
+app.get("/api/leaderboard", (req, res) => {
+  const me = currentUser(req);
+  res.json({ me: me ? me.uid : null, rows: leaderboard(50).map(p => ({ id: p.user.id, name: displayName(p.user), avatar: avatarUrl(p.user), total: p.total, pct: p.stats.pct, done: p.stats.done, streak: p.stats.streak, level: { name: p.level.name, emoji: p.level.emoji } })) });
+});
+
+/* ---------------- fichiers du site ---------------- */
+app.use(express.static(path.join(__dirname, "public"), { extensions: ["html"], maxAge: "1h", setHeaders: (res, f) => { if (f.endsWith(".html")) res.setHeader("Cache-Control", "no-cache"); } }));
+app.use((req, res) => res.status(404).send("Page introuvable"));
+
+app.listen(CFG.port, async () => {
+  console.log(`\n✔ Site lancé : ${CFG.publicUrl}`);
+  console.log(`  Adresse de redirection à mettre dans le portail Discord (OAuth2 → Redirects) :\n  ${REDIRECT}\n`);
+  await resolveGuild().catch(() => {});
+  bot.start().catch(e => console.error("❌ Le bot n'a pas pu démarrer :", e.message));
+});

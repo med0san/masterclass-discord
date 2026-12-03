@@ -1,0 +1,18 @@
+{
+  "name": "masterclass-maths-1re",
+  "version": "1.0.0",
+  "description": "Masterclass Maths 1re : site + connexion Discord + bot",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "verifier": "node verifier.js"
+  },
+  "dependencies": {
+    "discord.js": "^14.28.1",
+    "express": "^4.22.3"
+  },
+  "engines": {
+    "node": ">=20.6"
+  },
+  "private": true
+}

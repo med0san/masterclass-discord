@@ -126,3 +126,19 @@ Dans tous les cas, lance **`npm run verifier`** (ou relance `LANCER.bat`) : il d
 | `public/` | Le site lui-même ; `account.js` gère le compte |
 | `sources/` | Le contenu des chapitres + `build.py`, la base pour faire la Physique-Chimie |
 | `data/db.json` | Créé tout seul : les comptes et les progressions. **Garde-le**, c'est la sauvegarde. |
+
+## Le serveur Discord (créé par le bot)
+
+Au démarrage, le bot crée ce qui manque sur le serveur (il ne supprime ni ne renomme jamais rien) :
+
+- **📌 ACCUEIL** — `👋・bienvenue` (guide, règles, niveaux, bouton « Lier mon compte », bouton 🔔 pour être prévenu du défi), `📢・annonces`
+- **🧮 MASTERCLASS MATHS** — `🏆・défi-du-jour` (publié chaque matin à 7 h avec la correction de la veille), `🧮・entraînement` (`/exercice` en public), `🎓・progression` (nouveaux élèves, niveaux, podiums), `🏅・classement` (mis à jour tout seul)
+- **💬 ENTRAIDE** — forum `❓・questions-maths` (un tag par chapitre ; le bot répond avec le lien du cours et un bouton « ✅ C'est résolu »), `📎・ressources`
+- **🔊 RÉVISER ENSEMBLE** — deux salons vocaux
+- `🔒・sauvegarde-bot` — salon caché où le bot range une copie **chiffrée** de la base : l'hébergeur efface les fichiers à chaque redéploiement, le bot la recharge au démarrage. Ne pas le supprimer.
+
+Hors de leur salon, `/exercice` et `/defi` répondent en privé (visible par toi seul) pour ne pas encombrer `#général`.
+
+`/setup` (administrateurs) relance la création et remet à jour les messages du bot.
+
+Le bot a besoin des permissions **Gérer les salons, Gérer les rôles, Gérer les fils, Gérer les messages, Envoyer des messages dans les fils** : s'il lui en manque, son lien de ré-autorisation est affiché dans les logs.

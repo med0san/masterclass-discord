@@ -12,7 +12,7 @@
   const bind = (el, f) => { el.querySelectorAll("input,select").forEach(i => i.addEventListener("input", f)); };
   const pills = (name, opts, cur) => `<div class="pills" role="group">${opts.map(([k, v]) => `<button type="button" data-${name}="${k}" aria-pressed="${k === cur}">${v}</button>`).join("")}</div>`;
   const kv = rows => `<div class="kv">${rows.map(([a, b]) => `<div><span>${a}</span><span>${b}</span></div>`).join("")}</div>`;
-  const T = s => tex(s);
+  const T = s => tex(M.tidyMath ? M.tidyMath(s) : s);
   const dec = (x, d = 2) => (Math.abs(x) < 1e-12 ? 0 : +x.toFixed(d)).toString().replace(".", ",").replace("-", "−");
   const ex = n => { const s = fx(n); return /,/.test(s) ? "≈ " + s : s; };
 
@@ -48,7 +48,7 @@
   /* ---------- 2. Suites ---------- */
   L.suites = function (el) {
     let mode = "ari";
-    const { svg, info } = shell(el, pills("m", [["ari", "Arithmétique"], ["geo", "Géométrique"], ["ag", "u(n+1) = a·u(n) + b"]], mode) + `<div id="sc" style="margin-top:8px"></div>`, { title: "Choisis un type de suite" });
+    const { svg, info } = shell(el, pills("m", [["ari", "Arithmétique"], ["geo", "Géométrique"], ["ag", T("u_{n+1}=au_n+b")]], mode) + `<div id="sc" style="margin-top:8px"></div>`, { title: "Choisis un type de suite" });
     const ctrl = () => {
       $(el, "#sc").innerHTML = mode === "ari" ? M.slider("u0", "u₀", -10, 10, 1, 2) + M.slider("r", "r", -3, 3, 0.25, 1.5)
         : mode === "geo" ? M.slider("u0", "u₀", -10, 10, 0.5, 1) + M.slider("q", "q", -1.5, 2, 0.05, 1.2)
@@ -132,7 +132,7 @@
   /* ---------- 5. Exponentielle ---------- */
   L.exp = function (el) {
     const { svg, info } = shell(el, M.slider("ek", "k", -2, 2, 0.1, 1) + M.slider("ea", "a", -2, 2, 0.1, 0) +
-      `<h3 class="sec" style="margin:14px 0 6px">Vérifie la règle du produit</h3>` + M.slider("p1", "x", -2, 2, 0.5, 1) + M.slider("p2", "y", -2, 2, 0.5, 0.5), { title: "La fonction x ↦ e^(kx) et sa tangente en a" });
+      `<h3 class="sec" style="margin:14px 0 6px">Vérifie la règle du produit</h3>` + M.slider("p1", "x", -2, 2, 0.5, 1) + M.slider("p2", "y", -2, 2, 0.5, 0.5), { title: "La fonction " + T("x\\mapsto\\mathrm e^{kx}") + " et sa tangente en " + T("a") });
     const draw = () => {
       const k = val(el, "ek"), a = val(el, "ea"), p1 = val(el, "p1"), p2 = val(el, "p2");["ek", "ea", "p1", "p2"].forEach(i => out(el, i, dec(val(el, i), 2)));
       const f = x => Math.exp(k * x), fa = f(a), m = k * fa;
@@ -140,7 +140,7 @@
       info.innerHTML = `<h3 class="sec">f(x) = e<sup>${dec(k, 1)}x</sup></h3>` + kv([["f(a)", dec(fa, 4)], ["f'(x)", T(M.txd(k, 1) + String.raw`\,\mathrm e^{${M.txd(k, 1)}x}`)], ["f'(a)", dec(m, 4)],
         ["Tangente en a", T("y=" + M.txd(m, 3) + "x" + (fa - m * a < 0 ? "" : "+") + M.txd(fa - m * a, 3))], ["Sens de variation", k > 0 ? "croissante" : k < 0 ? "décroissante" : "constante"]]) +
         `<h3 class="sec" style="margin-top:14px">Produit</h3><div class="fm">${T(String.raw`\mathrm e^{${M.txd(p1, 1)}}\times\mathrm e^{${M.txd(p2, 1)}}=${M.txd(Math.exp(p1) * Math.exp(p2), 4)}`)}</div><div class="fm">${T(String.raw`\mathrm e^{${M.txd(p1, 1)}+${M.txd(p2, 1)}}=\mathrm e^{${M.txd(p1 + p2, 1)}}=${M.txd(Math.exp(p1 + p2), 4)}`)}</div>
-        <p class="small">En pointillés gris : eˣ. Le point orange (0 ; 1) est commun à toutes les courbes e^(kx).</p>`;
+        <p class="small">En pointillés gris : eˣ. Le point orange ${T("(0\\,;\\,1)")} est commun à toutes les courbes ${T("y=\\mathrm e^{kx}")}.</p>`;
     };
     bind(el, draw); draw();
   };
@@ -186,7 +186,7 @@
 
   /* ---------- 7. Vecteurs et produit scalaire ---------- */
   L.vectors = function (el) {
-    const { svg, info } = shell(el, M.slider("ux", "u_x", -5, 5, 0.5, 4) + M.slider("uy", "u_y", -5, 5, 0.5, 1) + M.slider("vx", "v_x", -5, 5, 0.5, 2) + M.slider("vy", "v_y", -5, 5, 0.5, 3), { title: "Deux vecteurs depuis l'origine", sq: true });
+    const { svg, info } = shell(el, M.slider("ux", T("x_{\\vec u}"), -5, 5, 0.5, 4) + M.slider("uy", T("y_{\\vec u}"), -5, 5, 0.5, 1) + M.slider("vx", T("x_{\\vec v}"), -5, 5, 0.5, 2) + M.slider("vy", T("y_{\\vec v}"), -5, 5, 0.5, 3), { title: "Deux vecteurs depuis l'origine", sq: true });
     const draw = () => {
       const ux = val(el, "ux"), uy = val(el, "uy"), vx = val(el, "vx"), vy = val(el, "vy");["ux", "uy", "vx", "vy"].forEach(i => out(el, i, fx(val(el, i))));
       const d = ux * vx + uy * vy, nu = Math.hypot(ux, uy), nv = Math.hypot(vx, vy), cs = nu && nv ? d / (nu * nv) : NaN, ang = Math.acos(Math.max(-1, Math.min(1, cs))) * 180 / Math.PI;
@@ -230,7 +230,7 @@
 
   /* ---------- 9. Arbre pondéré ---------- */
   L.tree = function (el) {
-    el.innerHTML = `<div class="lab"><div class="stack"><div class="plot"><svg id="lp" role="img" aria-label="Arbre pondéré"></svg></div><div class="card"><h3 class="sec" style="margin-bottom:6px">Règle les probabilités</h3>${M.slider("pa", "P(A)", 0.05, 0.95, 0.05, 0.4) + M.slider("pab", "P_A(B)", 0, 1, 0.05, 0.7) + M.slider("pnb", "P_Ā(B)", 0, 1, 0.05, 0.2)}
+    el.innerHTML = `<div class="lab"><div class="stack"><div class="plot"><svg id="lp" role="img" aria-label="Arbre pondéré"></svg></div><div class="card"><h3 class="sec" style="margin-bottom:6px">Règle les probabilités</h3>${M.slider("pa", T("P(A)"), 0.05, 0.95, 0.05, 0.4) + M.slider("pab", T("P_A(B)"), 0, 1, 0.05, 0.7) + M.slider("pnb", T("P_{\\bar A}(B)"), 0, 1, 0.05, 0.2)}
       <div class="pills" style="margin-top:8px"><button type="button" data-v="0">Arbre direct</button><button type="button" data-v="1">Arbre inversé</button></div></div></div><div class="card" id="li"></div></div>`;
     const svg = $(el, "#lp"), info = $(el, "#li"); let inv = false;
     const node = (x, y, t, c) => `<g><circle cx="${x}" cy="${y}" r="21" fill="var(--paper)" stroke="${c || "var(--c)"}" stroke-width="2.5"/><text x="${x}" y="${y + 6}" text-anchor="middle" font-size="17" font-weight="700" fill="var(--ink)">${t}</text></g>`;
@@ -247,8 +247,8 @@
       s += node(x0, 210, "Ω", "var(--mute)"); svg.setAttribute("viewBox", `0 0 ${W} 420`); svg.innerHTML = s;
       const indep = Math.abs(pab - pnb) < 1e-9;
       const N = 1000, t = [[AB, AnB], [nAB, nAnB]].map(r => r.map(v => Math.round(v * N)));
-      info.innerHTML = `<h3 class="sec">Calculs</h3>` + kv([["P(A ∩ B) = P(A) × P_A(B)", dec(AB, 4)], ["P(B) (probabilités totales)", dec(B, 4)], ["P_B(A) = P(A ∩ B) / P(B)", B ? dec(AB / B, 4) : "—"],
-        ["P(A ∪ B)", dec(a + B - AB, 4)], ["A et B indépendants ?", indep ? '<b class="pos">oui : P_A(B) = P_Ā(B)</b>' : "non"]]) +
+      info.innerHTML = `<h3 class="sec">Calculs</h3>` + kv([[T("P(A\\cap B)=P(A)\\times P_A(B)"), dec(AB, 4)], [T("P(B)") + " (probabilités totales)", dec(B, 4)], [T("P_B(A)=\\dfrac{P(A\\cap B)}{P(B)}"), B ? dec(AB / B, 4) : "—"],
+        [T("P(A\\cup B)"), dec(a + B - AB, 4)], ["A et B indépendants ?", indep ? '<b class="pos">oui : ' + T("P_A(B)=P_{\\bar A}(B)") + '</b>' : "non"]]) +
         `<h3 class="sec" style="margin-top:14px">Le même modèle en tableau (1 000 individus)</h3><table class="sg"><tr><th></th><th>B</th><th>B̄</th><th>Total</th></tr><tr><td>A</td><td>${t[0][0]}</td><td>${t[0][1]}</td><td>${t[0][0] + t[0][1]}</td></tr><tr><td>Ā</td><td>${t[1][0]}</td><td>${t[1][1]}</td><td>${t[1][0] + t[1][1]}</td></tr><tr><td>Total</td><td>${t[0][0] + t[1][0]}</td><td>${t[0][1] + t[1][1]}</td><td>${N}</td></tr></table>`;
       el.querySelectorAll("[data-v]").forEach(b => b.setAttribute("aria-pressed", (b.dataset.v === "1") === inv));
     };

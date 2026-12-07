@@ -321,7 +321,7 @@ module.exports = function makeBot(CFG) {
   /* ---------------- exercices ---------------- */
   function exEmbed(ex, opts = {}) {
     let d = "";
-    if (ex.tex) d += "**" + site.texToText(ex.tex) + "**\n\n";
+    if (ex.tex) { const ft = site.texToText(ex.tex); d += ft.includes("```") ? ft + "\n" : "**" + ft + "**\n\n"; }
     d += site.richToDiscord(ex.ask);
     if (ex.qcm) d += "\n\n" + ex.perm.map((oi, j) => `**${"ABCD"[j]}.** ${site.richToDiscord(ex.qcm[oi])}`).join("\n");
     else d += "\n\n-# Réponds avec le bouton ✍️ — tu peux écrire 3/4, sqrt(2), 2pi/3, 1,5… et séparer plusieurs réponses par « ; »." + (ex.none !== undefined ? " Écris « aucune » s'il n'y a pas de solution." : "");

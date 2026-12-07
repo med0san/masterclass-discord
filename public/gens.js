@@ -84,7 +84,7 @@
     } },
     ge: { label: "Terme géométrique", gen() {
       const u0 = pick([1, 2, 3, 5, -2, 4]), q = pick([2, 3, -2, 0.5]), n = rnd(3, 6), v = u0 * Math.pow(q, n);
-      return { tex: R`u_0=${u0},\ q=${q === 0.5 ? R`\tfrac12` : q}`, ask: `$(u_n)$ est géométrique. Calcule $u_{${n}}$.`, ans: [v], s: [R`$u_n=u_0\times q^n$.`, `$u_{${n}}=${u0}\\times${q === 0.5 ? R`\left(\tfrac12\right)` : sq(q)}^{${n}}=${dec(v, 4)}$.`] };
+      return { tex: R`u_0=${u0},\ q=${q === 0.5 ? R`\tfrac12` : q}`, ask: `$(u_n)$ est géométrique. Calcule $u_{${n}}$.`, ans: [v], s: [R`$u_n=u_0\times q^n$.`, `$u_{${n}}=${u0}\\times${q === 0.5 ? R`\left(\tfrac12\right)` : sq(q)}^{${n}}=${dec(v, 6)}$.`] };
     } },
     sa: { label: "Somme arithmétique", gen() {
       const u0 = rnd(-5, 10), r = rnd(1, 6), n = rnd(9, 30), last = u0 + n * r, S = (n + 1) * (u0 + last) / 2;
@@ -173,8 +173,9 @@
     ineq: { label: "Inéquation (QCM)", gen() {
       const a = pick([1, 2, 3, -1, -2]), b = rnd(-6, 6), c = rnd(-6, 6), x0 = (c - b) / a;
       const good = a > 0 ? R`$x<${tx(x0)}$` : R`$x>${tx(x0)}$`, bad = a > 0 ? R`$x>${tx(x0)}$` : R`$x<${tx(x0)}$`;
-      return { tex: R`\mathrm e^{${poly([a, b])}}<\mathrm e^{${c}}`, ask: "Ensemble des solutions ?", qcm: [good, bad, R`$x<${tx(c - b)}$`, "aucune solution"].filter((v, i, s) => s.indexOf(v) === i).slice(0, 4),
-        s: [R`$\exp$ est strictement croissante : $${poly([a, b])}<${c}$.`, a > 0 ? `On divise par $${a}>0$ : ${good}.` : `On divise par $${a}<0$ : le sens change, ${good}.`] };
+      const rhs = c === 0 ? "1" : c === 1 ? R`\mathrm e` : R`\mathrm e^{${c}}`;
+      return { tex: R`\mathrm e^{${poly([a, b])}}<${rhs}`, ask: "Ensemble des solutions ?", qcm: [good, bad, R`$x<${tx(c - b)}$`, "aucune solution"].filter((v, i, s) => s.indexOf(v) === i).slice(0, 4),
+        s: [(c === 0 ? R`$1=\mathrm e^0$ et ` : c === 1 ? R`$\mathrm e=\mathrm e^1$ et ` : "") + R`$\exp$ est strictement croissante : $${poly([a, b])}<${c}$.`, a > 0 ? `On divise par $${a}>0$ : ${good}.` : `On divise par $${a}<0$ : le sens change, ${good}.`] };
     } }
   };
 
@@ -219,11 +220,13 @@
     } },
     no: { label: "Norme", gen() {
       const [x, y, n] = pick([[3, 4, 5], [6, 8, 10], [5, 12, 13], [8, 6, 10], [9, 12, 15], [1, 1, Math.SQRT2], [2, 1, Math.sqrt(5)], [1, 3, Math.sqrt(10)]]); const sx = pick([1, -1]), sy = pick([1, -1]);
-      return { tex: R`\vec u(${sx * x}\,;\,${sy * y})`, ask: R`Calcule $\|\vec u\|$ (racine acceptée, ex : √5).`, ans: [n], s: [R`$\|\vec u\|=\sqrt{${x * x}+${y * y}}=\sqrt{${x * x + y * y}}$.`, `$\\approx${dec(n, 3)}$.`] };
+      return { tex: R`\vec u(${sx * x}\,;\,${sy * y})`, ask: R`Calcule $\|\vec u\|$ (racine acceptée, ex : √5).`, ans: [n], s: Number.isInteger(n)
+        ? [R`$\|\vec u\|=\sqrt{${x * x}+${y * y}}=\sqrt{${x * x + y * y}}=${n}$.`]
+        : [R`$\|\vec u\|=\sqrt{${x * x}+${y * y}}=\sqrt{${x * x + y * y}}$ (valeur exacte).`, `Valeur approchée : $\\approx${dec(n, 3)}$.`] };
     } },
     ang: { label: "Normes et angle", gen() {
       const a = rnd(1, 6), b = rnd(1, 6), [k, n, c, ct] = pick([[1, 3, 0.5, R`\frac12`], [2, 3, -0.5, R`-\frac12`], [1, 2, 0, "0"], [0, 1, 1, "1"], [1, 1, -1, "-1"]]);
-      return { tex: R`\|\vec u\|=${a},\ \|\vec v\|=${b},\ (\vec u,\vec v)=${piFrac(k, n)}`, ask: R`Calcule $\vec u\cdot\vec v$.`, ans: [a * b * c], s: [R`$\vec u\cdot\vec v=${a}\times${b}\times\cos\left(${piFrac(k, n)}\right)=${a * b}\times${ct}$.`, `$=${a * b * c}$.`] };
+      return { tex: R`\|\vec u\|=${a},\ \|\vec v\|=${b},\ (\vec u,\vec v)=${piFrac(k, n)}`, ask: R`Calcule $\vec u\cdot\vec v$.`, ans: [a * b * c], s: [R`$\vec u\cdot\vec v=${a}\times${b}\times\cos\left(${piFrac(k, n)}\right)=${a * b}\times${ct.startsWith("-") ? R`\left(${ct}\right)` : ct}$.`, `$=${dec(a * b * c)}$.`] };
     } },
     m: { label: "Paramètre m", gen() {
       const c = nz(-5, 5), d = nz(-5, 5), m = rnd(-6, 6), b = -c * m / d; if (!Number.isInteger(b)) return G.ps.m.gen();
@@ -255,13 +258,14 @@
   G.proba = {
     inter: { label: "Intersection", gen() { const a = p2(), b = p5(); return { ask: `$P(A)=${dec(a)}$ et $P_A(B)=${dec(b)}$. Calcule $P(A\\cap B)$.`, ans: [a * b], s: [R`$P(A\cap B)=P(A)\times P_A(B)$.`, `$=${dec(a)}\\times${dec(b)}=${dec(a * b, 4)}$.`] }; } },
     tot: { label: "Probabilités totales", gen() { const a = p2(), b = p5(), c = p5(), v = a * b + (1 - a) * c;
-      return { ask: `$P(A)=${dec(a)}$, $P_A(B)=${dec(b)}$, $P_{\\bar A}(B)=${dec(c)}$. Calcule $P(B)$.`, ans: [v], tol: 0.001, s: [R`$P(B)=P(A)P_A(B)+P(\bar A)P_{\bar A}(B)$.`, `$=${dec(a)}\\times${dec(b)}+${dec(1 - a)}\\times${dec(c)}=${dec(v, 4)}$.`] }; } },
+      return { ask: `$P(A)=${dec(a)}$, $P_A(B)=${dec(b)}$, $P_{\\bar A}(B)=${dec(c)}$. Calcule $P(B)$.`, ans: [v], tol: 0.001, s: [R`$P(B)=P(A)P_A(B)+P(\bar A)P_{\bar A}(B)$.`, `$=${dec(a)}\\times${dec(b)}+${dec(1 - a)}\\times${dec(c)}=${dec(v, 6)}$.`] }; } },
     bayes: { label: "Inverser (Bayes)", gen() { const a = p2(), b = p5(), c = p5(), pb = a * b + (1 - a) * c, v = a * b / pb;
-      return { ask: `$P(A)=${dec(a)}$, $P_A(B)=${dec(b)}$, $P_{\\bar A}(B)=${dec(c)}$. Calcule $P_B(A)$ (arrondi au centième).`, ans: [v], tol: 0.006,
-        s: [`$P(A\\cap B)=${dec(a * b, 4)}$.`, `$P(B)=${dec(pb, 4)}$.`, R`$P_B(A)=\dfrac{${dec(a * b, 4)}}{${dec(pb, 4)}}\approx${dec(v, 3)}$.`] }; } },
+      return { ask: `$P(A)=${dec(a)}$, $P_A(B)=${dec(b)}$, $P_{\\bar A}(B)=${dec(c)}$. Calcule $P_B(A)$ (arrondi au centième).`, ans: [+v.toFixed(2)], tol: 0.006,
+        s: [`$P(A\\cap B)=${dec(a * b, 4)}$.`, `$P(B)=${dec(pb, 4)}$.`, R`$P_B(A)=\dfrac{P(A\cap B)}{P(B)}=\dfrac{${dec(a * b, 4)}}{${dec(pb, 4)}}\approx${dec(v, 2)}$ au centième.`] }; } },
     uni: { label: "Réunion", gen() { const a = p2(), b = p2(), i = Math.min(a, b) * rnd(1, 9) / 10, v = a + b - i;
       return { ask: `$P(A)=${dec(a)}$, $P(B)=${dec(b)}$, $P(A\\cap B)=${dec(i, 3)}$. Calcule $P(A\\cup B)$.`, ans: [v], tol: 0.001, s: [R`$P(A\cup B)=P(A)+P(B)-P(A\cap B)$.`, `$=${dec(v, 3)}$.`] }; } },
     ind: { label: "Indépendance (QCM)", gen() { const a = p2(), b = p2(), indep = Math.random() < 0.5, i = indep ? a * b : a * b + pick([0.05, -0.02, 0.03]);
+      if (i <= 0 || i >= Math.min(a, b)) return G.proba.ind.gen(); // une probabilité d'intersection doit rester entre 0 et min(P(A), P(B))
       return { ask: `$P(A)=${dec(a)}$, $P(B)=${dec(b)}$ et $P(A\\cap B)=${dec(i, 4)}$. $A$ et $B$ sont-ils indépendants ?`, qcm: [indep ? "Oui" : "Non", indep ? "Non" : "Oui", "On ne peut pas savoir", "Seulement s'ils sont incompatibles"],
         s: [`$P(A)\\times P(B)=${dec(a * b, 4)}$.`, indep ? "C'est égal à $P(A\\cap B)$ : indépendants." : "C'est différent de $P(A\\cap B)$ : pas indépendants."] }; } }
   };
@@ -273,10 +277,10 @@
     esp: { label: "Espérance", gen() { const { xs, ps } = law(); const E = xs.reduce((a, x, i) => a + x * ps[i], 0);
       return { tex: lawTex(xs, ps), ask: "Calcule $E(X)$.", ans: [E], tol: 0.001, s: [R`$E(X)=\sum x_ip_i$.`, "$=" + xs.map((x, i) => sq(x) + R`\times` + dec(ps[i])).join("+") + "=" + dec(E, 3) + "$."] }; } },
     var: { label: "Variance", gen() { const { xs, ps } = law(); const E = xs.reduce((a, x, i) => a + x * ps[i], 0), E2 = xs.reduce((a, x, i) => a + x * x * ps[i], 0), V = E2 - E * E;
-      return { tex: lawTex(xs, ps), ask: "Calcule $V(X)$ (arrondi au centième).", ans: [V], tol: 0.006, s: [`$E(X)=${dec(E, 3)}$.`, `$E(X^2)=${dec(E2, 3)}$.`, `$V(X)=E(X^2)-E(X)^2\\approx${dec(V, 3)}$.`] }; } },
+      return { tex: lawTex(xs, ps), ask: "Calcule $V(X)$ (arrondi au centième).", ans: [+V.toFixed(2)], tol: 0.006, s: [`$E(X)=${dec(E, 3)}$.`, `$E(X^2)=${dec(E2, 3)}$.`, `$V(X)=E(X^2)-E(X)^2=${dec(E2, 3)}-${sq(dec(E, 3))}^2=${dec(V, 4)}$` + (Math.abs(V - +V.toFixed(2)) < 1e-9 ? "." : `, soit $V(X)\\approx${dec(V, 2)}$ au centième.`)] }; } },
     miss: { label: "Probabilité manquante", gen() { const { xs, ps } = law(); const k = rnd(0, xs.length - 1), q = ps[k]; const sh = ps.map((p, i) => i === k ? "q" : dec(p));
       return { tex: R`\begin{array}{c|${"c".repeat(xs.length)}}x_i&${xs.join("&")}\\\hline P(X=x_i)&${sh.join("&")}\end{array}`, ask: "Que vaut $q$ ?", ans: [q], s: ["La somme des probabilités vaut $1$.", `$q=1-(${ps.filter((_, i) => i !== k).map(p => dec(p)).join("+")})=${dec(q)}$.`] }; } },
-    aff: { label: "aX+b", gen() { const E = rnd(-5, 9), V = rnd(1, 9), a = nz(-4, 4), b = rnd(-6, 6), what = pick(["E", "V"]);
+    aff: { label: "aX+b", gen() { const E = rnd(-5, 9), V = rnd(1, 9), a = pick([-4, -3, -2, -1, 2, 3, 4]), b = nz(-6, 6), what = pick(["E", "V"]);
       return { ask: `$E(X)=${E}$ et $V(X)=${V}$. Calcule $${what}(${a}X${b < 0 ? "" : "+"}${b})$.`, ans: [what === "E" ? a * E + b : a * a * V], s: [what === "E" ? R`$E(aX+b)=aE(X)+b=${a}\times${sq(E)}${b < 0 ? "" : "+"}${b}=${a * E + b}$.` : R`$V(aX+b)=a^2V(X)=${a * a}\times${V}=${a * a * V}$.`] }; } }
   };
 
@@ -351,6 +355,37 @@
     if (uniq.length && Math.random() < 0.6) { const i = pick(uniq), v = g.ys[i]; return { svg: drawPW(g, P => P.seg(-5, v, 7, v, { c: "var(--red)", dash: "6 6", w: 1.5 })), ask: `Quel est l'unique antécédent de $${v}$ par $f$ ?`, ans: [g.xs[i]], s: [`On trace la droite horizontale $y=${v}$ (en pointillés) et on lit l'abscisse du point de la courbe : $${g.xs[i]}$.`] }; }
     const i = rnd(0, 5); return { svg: drawPW(g), ask: `Que vaut $f(${g.xs[i]})$ ?`, ans: [g.ys[i]], s: [`On part de $x=${g.xs[i]}$ sur l'axe des abscisses, on monte (ou descend) jusqu'à la courbe : $f(${g.xs[i]})=${g.ys[i]}$.`] }; });
   G.auto = { themes: A };
+
+  /* ---------- relecture automatique de l'écriture mathématique ----------
+     Appliquée à chaque exercice généré : pas de « 1x », « +0 », « 0x + », « × − », point décimal… */
+  const tidyMath = m => {
+    let t = String(m);
+    t = t.replace(/(\d)\.(\d)/g, "$1{,}$2");                                   // 2.5 → 2,5
+    t = t.replace(/\+\s*-/g, "-").replace(/-\s*-/g, "+").replace(/-\s*\+/g, "-"); // doubles signes
+    t = t.replace(/(\\times|\\cdot)\s*-\s*(\\[dt]?frac(?:\{[^{}]*\}|\d)(?:\{[^{}]*\}|\d)|\d+(?:\{,\}\d+)?)/g, R`$1\left(-$2\right)`); // 8 × (−½)
+    t = t.replace(/(^|[=(\[<>+\-\s;,]|\\iff|\\Leftrightarrow)(-?)1(?=[xnmtkXY](?![a-zA-Z{(]))/g, "$1$2");  // 1x → x
+    t = t.replace(/([+\-])\s*0\s*[xnmtk](?![a-zA-Z{\d])(?:\^\{?\d+\}?)?/g, "");  // + 0x → (rien)
+    t = t.replace(/(^|=|\(|\\iff\s?)\s*0\s*[xnmtk](?![a-zA-Z{\d])\s*(\+?)/g, (all, pre, plus, off, str) => {
+      const rest = str.slice(off + all.length); return pre + (/^\s*(\$|=|\)|<|>|$)/.test(rest) ? "0" : "");
+    });                                                                         // y = 0x + 1 → y = 1
+    t = t.replace(/([a-zA-Z)\]}])\s*[+\-]\s*0(?![\d{,.]|\s*(?:\\times|\\cdot|\^|×|\)))/g, "$1"); // 4n + 0 → 4n (mais (y − 0) reste)
+    return t;
+  };
+  const tidyText = s => String(s).replace(/\$([^$]+)\$/g, (a, m) => "$" + tidyMath(m) + "$");
+  const tidy = e => {
+    if (!e || typeof e !== "object") return e;
+    if (typeof e.tex === "string") e.tex = tidyMath(e.tex);
+    if (typeof e.ask === "string") e.ask = tidyText(e.ask);
+    if (Array.isArray(e.s)) e.s = e.s.map(x => typeof x === "string" ? tidyText(x) : x);
+    if (Array.isArray(e.qcm)) e.qcm = e.qcm.map(x => typeof x === "string" ? tidyText(x) : x);
+    return e;
+  };
+  (function wrap(o, seen) {
+    if (!o || typeof o !== "object" || seen.has(o)) return; seen.add(o);
+    if (typeof o.gen === "function" && !o.gen.tidy) { const g = o.gen; o.gen = function () { return tidy(g.apply(this, arguments)); }; o.gen.tidy = true; }
+    for (const k of Object.keys(o)) wrap(o[k], seen);
+  })(G, new Set());
+  M.tidyMath = tidyMath;
 
   window.GENS = G;
 })();

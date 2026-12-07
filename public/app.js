@@ -199,7 +199,7 @@ const DECO = '<svg class="deco" viewBox="0 0 420 170" aria-hidden="true"><defs><
       <div class="qt">${esc(pb.q)}</div>
       <form class="row" id="pbf"><label class="inp"><input id="pbin" autocomplete="off" placeholder="${k > 1 ? "ex : −2 ; 3" : "ta réponse"}" aria-label="Ta réponse">${pb.u ? `<em>${esc(pb.u)}</em>` : ""}</label><button class="btn g">Vérifier</button>
       <button type="button" class="btn s" data-act="hint">Indice</button><button type="button" class="btn s" data-act="corr">Corrigé rédigé</button></form>
-      <p class="small" style="margin:0">${help} Tu peux écrire des fractions (−3/2), des racines (√2 ou sqrt(2)), π (pi) et des puissances (2^5).</p>
+      <p class="small" style="margin:0">${help} Fractions, racines, π et puissances : utilise les boutons ou écris par exemple 3/4, √2, 2pi/3, 2^5 — l'aperçu montre ta réponse comme sur une copie.</p>
       <div id="pbfb"></div><div id="pbh"></div><div id="pbc">${o.pb ? corrHTML(pb) : ""}</div></div>`;
   }
   const corrHTML = pb => `<div class="card" style="background:var(--paper2)"><span class="hand">Rédaction attendue sur ta copie</span><div class="steps">${pb.s.map(x => `<div>${esc(x)}</div>`).join("")}</div></div>`;
@@ -273,7 +273,7 @@ const DECO = '<svg class="deco" viewBox="0 0 420 170" aria-hidden="true"><defs><
   /* ================= ENTRAÎNEMENT INFINI ================= */
   function gymHTML(c) { return `<div class="gymg"><div class="stack"><div class="card"><h3 class="sec">Exercices générés au hasard</h3><p class="small" style="margin:6px 0 12px">Jamais deux fois le même, avec la correction rédigée. Choisis un type ou mélange tout.</p><div class="pills" id="gt"></div></div><div class="card" id="gc"></div></div>
     <div class="card"><h3 class="sec">Ta série</h3><div class="kv"><div><span>Réussis</span><span class="statn" id="g1">0</span></div><div><span>Tentés</span><span id="g2">0</span></div><div><span>Série en cours</span><span id="g3">0</span></div><div><span>Meilleure série</span><span id="g4">0</span></div></div>
-    <p class="small">Saisie : sépare plusieurs valeurs par « ; ». Fractions (3/4), racines (√2), π (pi) acceptés. Tape « aucune » s'il n'y a pas de solution.</p></div></div>`; }
+    <p class="small">Plusieurs valeurs ? Sépare-les par « ; ». Les boutons sous le champ ajoutent √, π, puissances et fractions, et l'aperçu montre ta réponse bien écrite. S'il n'y a pas de solution, tape « aucune ».</p></div></div>`; }
   function gymMount(c) {
     const G = GENS[c]; const gt = document.getElementById("gt"), gc = document.getElementById("gc");
     if (!G) { gc.innerHTML = '<div class="empty">Bientôt disponible.</div>'; return; }

@@ -158,6 +158,11 @@ h2.t{font-size:clamp(24px,3.2vw,36px)}h3.sec{font-size:15.5px;color:var(--c)}
 .inp{display:flex;align-items:center;border:1.5px solid var(--line);border-radius:12px;background:var(--bg);padding:0 12px;min-height:48px;flex:1 1 260px;max-width:440px}
 .inp:focus-within{border-color:var(--c)}
 .inp input{border:0;background:none;font-size:16px;flex:1;outline:none;min-height:46px;width:100%}
+.apv{margin:8px 0 0;padding:8px 12px;border-radius:10px;background:var(--paper2,#f4f6fb);border:1px dashed var(--line);font-size:15px;display:flex;align-items:center;gap:10px;flex-wrap:wrap;max-width:640px}
+.apv>span{color:var(--mute);font-size:13px}.apv.bad>span{font-style:italic}.apv .katex{font-size:1.12em}
+.akp{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0 0}
+.akp button{min-width:42px;height:36px;padding:0 10px;border-radius:9px;border:1.5px solid var(--line);background:var(--bg);font:600 15px/1 inherit;color:inherit;cursor:pointer}
+.akp button:hover,.akp button:focus-visible{border-color:var(--c);color:var(--c)}
 .inp em{font-style:normal;color:var(--mute);font-size:13px;border-left:1px solid var(--line);padding-left:8px;white-space:nowrap}
 .pb{border:2px solid var(--c)}
 .done{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;background:var(--green-s);border-radius:16px;padding:16px 18px}
@@ -232,5 +237,6 @@ footer{max-width:1360px;margin:auto;padding:0 max(2vw,14px) 40px;color:var(--mut
 <script src="labs.js"></script>
 <script src="account.js"></script>
 <script src="app.js"></script>
+<script src="answer.js"></script>
 </body>
 </html>

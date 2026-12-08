@@ -14,7 +14,7 @@ const { db, save, onSave, onShutdown, restore, isFresh } = require("./lib/db");
 const backup = require("./lib/backup");
 const site = require("./lib/site");
 const { profile, leaderboard, rankOf, displayName } = require("./lib/profile");
-const { LAYOUT, SHORT, EXTRA_TAGS, NOTIF_ROLE } = require("./lib/layout");
+const { LAYOUT, SHORT, EXTRA_TAGS, NOTIF_ROLE, MEMBER_ROLE } = require("./lib/layout");
 const ai = require("./lib/ai");
 const convs = require("./lib/convs");
 const pages = require("./lib/pages");
@@ -46,8 +46,8 @@ const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 module.exports = function makeBot(CFG) {
   // Les intentions définitives sont choisies au démarrage (voir decideIntents) : la lecture des messages
   // n'est demandée que si elle est activée pour l'application, sinon Discord refuserait la connexion.
-  const client = new Client({ intents: [GatewayIntentBits.Guilds], partials: [Partials.Channel] });
-  let contentIntent = false;
+  const client = new Client({ intents: [GatewayIntentBits.Guilds], partials: [Partials.Channel, Partials.GuildMember, Partials.User] });
+  let contentIntent = false, membersIntent = false;
   const LIVE = new Map(); // exercices en cours : id → { ex, tried:Set, revealed:Set, t }
   let ready = false, warnedRoles = false;
   const siteUrl = CFG.publicUrl;
@@ -97,12 +97,12 @@ module.exports = function makeBot(CFG) {
   /* ---------------- rôles ---------------- */
   async function guild() { if (!ready || !CFG.guildId) return null; return client.guilds.cache.get(CFG.guildId) || client.guilds.fetch(CFG.guildId).catch(() => null); }
   async function ensureRoles(g) {
-    const want = [{ name: LINKED_ROLE, color: 0x2450c8 }, ...site.LEVELS.map(l => ({ name: `${l.emoji} ${l.name}`, color: l.color }))];
+    const want = [{ name: MEMBER_ROLE, color: 0x64748b }, { name: LINKED_ROLE, color: 0x2450c8 }, ...site.LEVELS.map(l => ({ name: `${l.emoji} ${l.name}`, color: l.color }))];
     await g.roles.fetch();
     const out = {};
     for (const w of want) {
       let r = g.roles.cache.find(x => x.name === w.name);
-      if (!r) r = await g.roles.create({ name: w.name, color: w.color, hoist: w.name !== LINKED_ROLE, reason: "Rôles Masterclass" });
+      if (!r) r = await g.roles.create({ name: w.name, color: w.color, hoist: w.name !== LINKED_ROLE && w.name !== MEMBER_ROLE, reason: "Rôles Masterclass" });
       out[w.name] = r;
     }
     return out;
@@ -762,21 +762,98 @@ module.exports = function makeBot(CFG) {
   }
   // Lecture des messages (fils du Prof IA, forum) : activée pour l'application si besoin, avant la connexion
   async function decideIntents() {
-    const MC = 1 << 18, MCL = 1 << 19, H = { Authorization: "Bot " + CFG.botToken, "content-type": "application/json" };
+    // Deux autorisations « privilégiées » : lire les messages (fils du Prof IA) et voir les arrivées/départs.
+    // Pour un petit bot (moins de 100 serveurs), on peut les activer nous-mêmes avec les drapeaux « limités ».
+    const MC = 1 << 18, MCL = 1 << 19, GM = 1 << 14, GML = 1 << 15, H = { Authorization: "Bot " + CFG.botToken, "content-type": "application/json" };
     try {
       const r = await fetch("https://discord.com/api/v10/applications/@me", { headers: H });
       const app = r.ok ? await r.json() : null;
-      if (app && (app.flags & (MC | MCL))) contentIntent = true;
-      else if (app) {
-        let p = await fetch("https://discord.com/api/v10/applications/@me", { method: "PATCH", headers: H, body: JSON.stringify({ flags: (app.flags || 0) | MCL }) });
-        if (!p.ok) p = await fetch("https://discord.com/api/v10/applications/@me", { method: "PATCH", headers: H, body: JSON.stringify({ flags: ((app.flags || 0) & ((1 << 13) | (1 << 15) | MCL)) | MCL }) });
-        if (p.ok) { contentIntent = true; console.log("✔ Le Prof IA peut maintenant lire les messages de ses fils (Message Content Intent activé)."); }
-        else console.warn(`⚠ Lecture des messages non activée (${p.status}). Dans le portail Discord → Bot → active « Message Content Intent ». En attendant, il faut mentionner le bot.`);
+      if (app) {
+        let flags = app.flags || 0;
+        const want = (flags & (MC | MCL) ? 0 : MCL) | (flags & (GM | GML) ? 0 : GML);
+        if (want) {
+          let p = await fetch("https://discord.com/api/v10/applications/@me", { method: "PATCH", headers: H, body: JSON.stringify({ flags: flags | want }) });
+          if (!p.ok) p = await fetch("https://discord.com/api/v10/applications/@me", { method: "PATCH", headers: H, body: JSON.stringify({ flags: (flags & ((1 << 13) | GML | MCL)) | want }) });
+          if (p.ok) { flags |= want; console.log("✔ Autorisations Discord activées (lecture des messages, arrivées des membres)."); }
+          else console.warn(`⚠ Autorisations non activées (${p.status}). Portail Discord → Bot → active « Server Members Intent » et « Message Content Intent ».`);
+        }
+        contentIntent = !!(flags & (MC | MCL));
+        membersIntent = !!(flags & (GM | GML));
       }
     } catch (e) { console.warn("Intentions :", e.message); }
+    setIntents();
+  }
+  function setIntents() {
     const list = [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.DirectMessages];
     if (contentIntent) list.push(GatewayIntentBits.MessageContent);
+    if (membersIntent) list.push(GatewayIntentBits.GuildMembers);
     client.options.intents = new IntentsBitField(list).freeze();
+  }
+
+  /* ---------------- arrivées et départs ---------------- */
+  const chUrl = key => S()[key] && CFG.guildId ? `https://discord.com/channels/${CFG.guildId}/${S()[key]}` : null;
+  async function onJoin(m) {
+    if (m.guild.id !== CFG.guildId || m.user.bot) return;
+    // 1. rôles
+    try {
+      const roles = await ensureRoles(m.guild);
+      if (roles[MEMBER_ROLE]) await m.roles.add(roles[MEMBER_ROLE], "Arrivée sur le serveur");
+      if (db.users[m.id]) await syncRoles(m.id); // déjà lié au site (il revient) : il retrouve son niveau
+    } catch (e) { if (!warnedRoles) { warnedRoles = true; console.warn("⚠ Rôle d'arrivée impossible (" + e.message + "). Place le rôle du bot tout en haut de la liste des rôles."); } }
+    // 2. salon des arrivées
+    const n = m.guild.memberCount;
+    const e = new EmbedBuilder().setColor(0x22c55e).setAuthor({ name: "Nouvelle arrivée", iconURL: m.guild.iconURL() || undefined })
+      .setThumbnail(m.user.displayAvatarURL({ size: 256 }))
+      .setDescription(`👋 Bienvenue <@${m.id}> sur la **Masterclass Maths 1re** !\nTu es le **${n}ᵉ membre** du serveur.${S().bienvenue ? `\n\n➡️ Commence par <#${S().bienvenue}>.` : ""}`)
+      .setTimestamp();
+    await post("arrivees", { embeds: [e], allowedMentions: { users: [] } }).catch(() => {});
+    // 3. message privé d'accueil
+    const linked = !!db.users[m.id];
+    const d = new EmbedBuilder().setColor(0x2450c8)
+      .setAuthor({ name: "Masterclass Maths 1re", iconURL: client.user.displayAvatarURL() })
+      .setTitle(`Bienvenue ${m.displayName || m.user.username} 👋`)
+      .setThumbnail(m.guild.iconURL({ size: 256 }) || client.user.displayAvatarURL({ size: 256 }))
+      .setDescription([
+        "Ravi de t'avoir parmi nous ! Ici, on révise **toute la spé maths de Première** et l'**épreuve anticipée de maths**, gratuitement.",
+        "",
+        "**🚀 Pour bien démarrer**",
+        linked ? "✅ Ton compte est déjà lié au site : tu retrouves ton niveau et ton XP." : `**1.** [Lie ton compte](${siteUrl}/auth/login) pour garder ta progression et gagner de l'XP.`,
+        `**2.** Relève le **🏆 défi du jour** chaque matin à ${DAILY_HOUR} h${S().defi ? ` dans <#${S().defi}>` : ""}.`,
+        `**3.** Bloqué sur un exo ? Le **🤖 Prof IA** t'aide en privé${S().profia ? ` dans <#${S().profia}>` : ""}, même avec une photo.`,
+        "**4.** Un contrôle bientôt ? Tape `/controle` : plan de révision et rappels chaque soir.",
+        "",
+        "**🧰 Les commandes utiles**",
+        "`/exercice` un exercice corrigé · `/page` une fiche d'exercices · `/profil` ta progression · `/aide` tout le reste",
+        "",
+        "Bonnes révisions, et n'hésite pas à poser tes questions dans l'entraide 💪"
+      ].join("\n"))
+      .setFooter({ text: "Site gratuit et bénévole · " + siteUrl.replace(/^https?:\/\//, "") });
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setLabel("Ouvrir le site").setEmoji("📚").setStyle(ButtonStyle.Link).setURL(siteUrl),
+      ...(linked ? [] : [new ButtonBuilder().setLabel("Lier mon compte").setEmoji("🔗").setStyle(ButtonStyle.Link).setURL(siteUrl + "/auth/login")]),
+      ...(chUrl("bienvenue") ? [new ButtonBuilder().setLabel("Le guide du serveur").setEmoji("👋").setStyle(ButtonStyle.Link).setURL(chUrl("bienvenue"))] : []),
+      ...(chUrl("profia") ? [new ButtonBuilder().setLabel("Prof IA").setEmoji("🤖").setStyle(ButtonStyle.Link).setURL(chUrl("profia"))] : []));
+    await m.send({ embeds: [d], components: [row] }).catch(() => { /* MP fermés : tant pis */ });
+  }
+  async function onLeave(m) {
+    if (m.guild.id !== CFG.guildId || (m.user && m.user.bot)) return;
+    const u = m.user || await client.users.fetch(m.id).catch(() => null);
+    const e = new EmbedBuilder().setColor(0x64748b).setAuthor({ name: "Départ" })
+      .setDescription(`🚪 **${u ? u.username : "Un membre"}** a quitté le serveur. Bonne continuation !\n-# Il reste ${m.guild.memberCount} membres.`)
+      .setTimestamp();
+    if (u) e.setThumbnail(u.displayAvatarURL({ size: 128 }));
+    await post("arrivees", { embeds: [e], allowedMentions: { users: [] } }).catch(() => {});
+  }
+  client.on(Events.GuildMemberAdd, m => onJoin(m).catch(e => console.warn("Arrivée :", e.message)));
+  client.on(Events.GuildMemberRemove, m => onLeave(m).catch(e => console.warn("Départ :", e.message)));
+  // Les membres déjà présents reçoivent aussi le rôle Membre (une seule fois au démarrage)
+  async function giveMemberRoleToAll(g) {
+    if (!membersIntent) return;
+    const roles = await ensureRoles(g); const r = roles[MEMBER_ROLE]; if (!r) return;
+    const all = await g.members.fetch();
+    let k = 0;
+    for (const m of all.values()) if (!m.user.bot && !m.roles.cache.has(r.id)) { await m.roles.add(r, "Rôle Membre").catch(() => {}); k++; await sleep(400); }
+    if (k) console.log(`✔ Rôle « ${MEMBER_ROLE} » donné à ${k} membre(s) déjà présents.`);
   }
 
   /* ---------------- interactions ---------------- */
@@ -1114,6 +1191,7 @@ module.exports = function makeBot(CFG) {
         await restoreFromDiscord(g).catch(e => console.warn("⚠ Restauration de la base :", e.message));
         await ensureRoles(g).catch(e => console.warn("⚠ Rôles non créés :", e.message, "→ place le rôle du bot en haut de la liste des rôles."));
         await setupServer(g).catch(e => console.warn("⚠ Structure du serveur :", e.message));
+        giveMemberRoleToAll(g).catch(e => console.warn("⚠ Rôle Membre :", e.message));
       }
     }
     brand(await guild()).catch(e => console.warn("Logo :", e.message));
@@ -1146,10 +1224,10 @@ module.exports = function makeBot(CFG) {
     await decideIntents();
     try { await client.login(CFG.botToken); }
     catch (e) {
-      if (!contentIntent || !/disallowed intents/i.test(e.message)) throw e;
-      console.warn("⚠ Discord refuse la lecture des messages : le bot démarre sans (il faudra le mentionner).");
-      contentIntent = false; await client.destroy().catch(() => {});
-      client.options.intents = new IntentsBitField([GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.DirectMessages]).freeze();
+      if (!(contentIntent || membersIntent) || !/disallowed intents/i.test(e.message)) throw e;
+      console.warn("⚠ Discord refuse une autorisation : le bot démarre sans (pas d'accueil automatique, il faudra le mentionner). Portail Discord → Bot → active « Server Members Intent » et « Message Content Intent ».");
+      contentIntent = false; membersIntent = false; await client.destroy().catch(() => {});
+      setIntents();
       await client.login(CFG.botToken);
     }
   }

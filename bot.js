@@ -55,7 +55,8 @@ module.exports = function makeBot(CFG) {
     new SlashCommandBuilder().setName("site").setDescription("Le lien du site et pour lier ton compte"),
     new SlashCommandBuilder().setName("aide").setDescription("Comment fonctionne le bot"),
     new SlashCommandBuilder().setName("prof").setDescription("Pose une question de maths au Prof IA")
-      .addStringOption(o => o.setName("question").setDescription("Ta question (énoncé, notion, étape que tu ne comprends pas…)").setRequired(true).setMaxLength(1500)),
+      .addStringOption(o => o.setName("question").setDescription("Ta question (énoncé, notion, étape que tu ne comprends pas…)").setRequired(true).setMaxLength(1500))
+      .addAttachmentOption(o => o.setName("photo").setDescription("Une photo de l'énoncé ou de ton brouillon (facultatif)")),
     new SlashCommandBuilder().setName("annonce").setDescription("(Créateur) Publie une annonce dans le salon des annonces")
       .addStringOption(o => o.setName("message").setDescription("Le texte de l'annonce (\\n pour aller à la ligne)").setRequired(true).setMaxLength(3500))
       .addStringOption(o => o.setName("titre").setDescription("Titre (facultatif)").setMaxLength(200))
@@ -479,17 +480,25 @@ module.exports = function makeBot(CFG) {
         if (n === "profil") { const u = i.options.getUser("membre") || i.user; const sc = scope(i, []); return i.reply({ embeds: [profileEmbed(u.id, u)], components: db.users[u.id] ? [] : [siteRow()], flags: sc.eph ? MessageFlags.Ephemeral : undefined }); }
         if (n === "classement") { const sc = scope(i, []); return i.reply({ content: (sc.eph && mention("classement") ? `-# Le classement est aussi affiché en permanence dans ${mention("classement")}.` : undefined), embeds: [leaderboardEmbed()], components: [siteRow()], flags: sc.eph ? MessageFlags.Ephemeral : undefined }); }
         if (n === "prof") {
-          const q = i.options.getString("question", true), sc = scope(i, ["entrainement", "thread"]);
-          if (!ai.enabled()) return i.reply({ content: "🤖 Le Prof IA n'est pas encore activé sur ce serveur.", flags: MessageFlags.Ephemeral });
+          const q = i.options.getString("question", true), att = i.options.getAttachment("photo"), sc = scope(i, ["entrainement", "thread"]);
+          if (!ai.enabled()) return i.reply({ content: "😴 Le Prof IA dort en ce moment (l'ordinateur qui le fait tourner est éteint). Réessaie un peu plus tard, ou relis le cours sur " + siteUrl, flags: MessageFlags.Ephemeral });
+          if (att && !/^image\/(png|jpe?g|webp)/.test(att.contentType || "")) return i.reply({ content: "La photo doit être une image (JPG, PNG ou WebP).", flags: MessageFlags.Ephemeral });
+          if (att && att.size > 8e6) return i.reply({ content: "Photo trop lourde (8 Mo maximum).", flags: MessageFlags.Ephemeral });
           await i.deferReply({ flags: sc.eph ? MessageFlags.Ephemeral : undefined });
           try {
-            const r = await ai.ask(i.user.id, [{ role: "user", content: q }], { where: "discord", maxTokens: 700 });
+            let images;
+            if (att) { const r = await fetch(att.url); if (!r.ok) throw new Error("photo " + r.status); images = [Buffer.from(await r.arrayBuffer()).toString("base64")]; }
+            const r = await ai.ask(i.user.id, [{ role: "user", content: q, images }], { where: "discord", maxTokens: 700 });
+            const answer = site.richToDiscord(r.text.replace(/```graphe[\s\S]*?```/g, `📈 *Graphique : ouvre le Prof IA sur ${siteUrl} pour le voir tracé.*`));
             const e = new EmbedBuilder().setColor(0x7c5cff).setAuthor({ name: "Prof IA · " + (i.member && i.member.displayName || i.user.username) + " demande :" })
-              .setDescription(cut(`> ${cut(q, 300).replace(/\n/g, "\n> ")}\n\n${site.richToDiscord(r.text)}`, 4000))
+              .setDescription(cut(`> ${cut(q, 300).replace(/\n/g, "\n> ")}\n\n${answer}`, 4000))
               .setFooter({ text: (r.left === Infinity ? "Questions illimitées" : `Il te reste ${r.left} question(s) aujourd'hui`) + " · l'IA peut se tromper, vérifie avec le cours" });
+            if (att) e.setThumbnail(att.url);
             return i.editReply({ content: sc.hint.trim() || undefined, embeds: [e], components: [siteRow()] });
           } catch (e) {
             if (e.code === "quota") return i.editReply(`⏳ Tu as utilisé tes ${ai.CONF.daily} questions du jour. Reviens demain, ou relis le cours sur ${siteUrl} !`);
+            if (e.code === "off") return i.editReply("😴 Le Prof IA vient de s'endormir (ordinateur éteint). Réessaie plus tard !");
+            if (e.code === "timeout") return i.editReply("⌛ Le Prof IA a mis trop de temps (beaucoup de questions en même temps ?). Réessaie dans quelques minutes.");
             console.warn("Prof IA :", e.message);
             return i.editReply("😕 Le Prof IA n'a pas pu répondre. Réessaie dans un instant.");
           }
@@ -518,7 +527,7 @@ module.exports = function makeBot(CFG) {
           "`/profil` — ton niveau, ton XP, ta progression par chapitre.",
           "`/classement` — le top 10 du serveur.",
           "`/site` — le lien du cours et pour lier ton compte.",
-          ...(ai.enabled() ? ["`/prof` — pose une question au Prof IA (explications pas à pas, jamais la réponse du défi du jour)."] : []),
+          "`/prof` — pose une question au Prof IA, avec une photo si tu veux (explications pas à pas, jamais la réponse du défi du jour).",
           "",
           ...(S().entrainement ? [
             `**Les salons :** défi chaque matin à ${DAILY_HOUR} h dans <#${S().defi}> · exercices dans <#${S().entrainement}> · questions dans <#${S().questions}> · top dans <#${S().classement}>.`,

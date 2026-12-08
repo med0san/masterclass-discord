@@ -1,0 +1,18 @@
+PROF IA - MASTERCLASS MATHS 1re
+================================
+
+Ce dossier fait tourner le Prof IA du site maths.zetsu.fr sur ce PC, gratuitement,
+avec le modele qwen3-vl:4b (il lit les photos) via Ollama.
+
+- INSTALLER-PROF-IA.cmd : installe Ollama + le modele, et lance le Prof IA
+  (il redemarre ensuite tout seul a chaque allumage du PC).
+- ARRETER-PROF-IA.cmd   : arrete le Prof IA et l'enleve du demarrage.
+- prof-ia.log           : journal (questions traitees, erreurs).
+
+Securite : rien n'est ouvert sur ce PC. Le programme va lui-meme chercher les
+questions sur le site, avec un jeton secret (dans prof-ia-worker.ps1 : ne le
+partage pas et ne le mets pas sur GitHub).
+
+Quand le PC est eteint, le site affiche "Le Prof IA dort" : le reste du site marche normalement.
+Quand tu joues, le jeu et l'IA se partagent la carte graphique ; le modele se
+decharge tout seul 10 minutes apres la derniere question.

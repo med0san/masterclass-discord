@@ -63,6 +63,8 @@ const app = express();
 app.disable("x-powered-by");
 app.set("trust proxy", 1);
 app.use((req, res, next) => { res.setHeader("X-Content-Type-Options", "nosniff"); res.setHeader("Referrer-Policy", "same-origin"); next(); });
+app.use("/api/ai", express.json({ limit: "8mb" }));                         // les photos envoyées au Prof IA
+app.use("/api/ai-worker/result", express.text({ type: "*/*", limit: "4mb" })); // réponse brute du modèle local
 app.use(express.json({ limit: "2mb" }));
 
 // 1) bouton « Se connecter avec Discord »
@@ -113,24 +115,34 @@ app.get("/auth/callback", async (req, res) => {
 app.post("/auth/logout", (req, res) => { const u = currentUser(req); if (u) { delete db.sessions[u.sid]; save(); } setCookie(res, COOKIE, "", 0); res.json({ ok: true }); });
 
 /* ---------------- API utilisée par le site ---------------- */
-app.get("/api/config", (req, res) => res.json({ discord: true, invite: CFG.invite || null, bot: bot.info(), ai: ai.enabled() }));
+app.get("/api/config", (req, res) => res.json({ discord: true, invite: CFG.invite || null, bot: bot.info(), ai: ai.status() }));
 
 /* Prof IA : réservé aux élèves connectés (évite les abus), quota quotidien par élève */
-app.post("/api/ai", needAuth, async (req, res) => {
+const isB64 = x => typeof x === "string" && x.length < 2.2e6 && /^[A-Za-z0-9+/=]+$/.test(x);
+app.post("/api/ai", needAuth, (req, res) => {
   const b = req.body || {};
   if (!Array.isArray(b.messages) || b.messages.length > 40) return res.status(400).json({ error: "bad" });
-  try {
-    const r = await ai.ask(req.uid, b.messages, { context: String(b.context || "").slice(0, 300), where: "site" });
-    res.json({ text: r.text, left: r.left === Infinity ? null : r.left });
-  } catch (e) {
-    if (e.code === "off") return res.status(503).json({ error: "off" });
-    if (e.code === "quota") return res.status(429).json({ error: "quota", limit: ai.CONF.daily });
-    if (e.code === "bad") return res.status(400).json({ error: "bad" });
-    console.warn("Prof IA :", e.message);
-    res.status(502).json({ error: "api" });
+  let imgs = 0;
+  for (const m of b.messages) {
+    if (!m || typeof m.content !== "string" || m.content.length > 6000) return res.status(400).json({ error: "bad" });
+    if (m.images !== undefined && (!Array.isArray(m.images) || m.images.length > 2 || !m.images.every(isB64))) return res.status(400).json({ error: "bad" });
+    imgs += (m.images || []).length;
   }
+  if (imgs > 6) return res.status(400).json({ error: "bad" });
+  if (!ai.enabled()) return res.status(503).json({ error: "off" });
+  if (ai.quota(req.uid).left <= 0) return res.status(429).json({ error: "quota", limit: ai.CONF.daily });
+  res.json({ job: ai.submit(req.uid, b.messages, { context: String(b.context || "").slice(0, 300), where: "site" }) });
 });
-app.get("/api/ai/quota", needAuth, (req, res) => { const q = ai.quota(req.uid); res.json({ enabled: ai.enabled(), left: q.left === Infinity ? null : q.left, limit: q.limit === Infinity ? null : q.limit }); });
+app.get("/api/ai/job/:id", needAuth, (req, res) => { const j = ai.job(req.uid, req.params.id); if (!j) return res.status(404).json({ error: "inconnu" }); res.json(j); });
+app.get("/api/ai/quota", needAuth, (req, res) => { const q = ai.quota(req.uid); res.json({ ...ai.status(), left: q.left === Infinity ? null : q.left, limit: q.limit === Infinity ? null : q.limit }); });
+
+/* Programme du PC qui fait tourner le modèle local (voir pc/prof-ia-worker.ps1) */
+app.get("/api/ai-worker/next", (req, res) => { if (!ai.workerAuth(req.headers.authorization)) return res.status(401).end(); ai.workerNext(res); });
+app.post("/api/ai-worker/result", (req, res) => {
+  if (!ai.workerAuth(req.headers.authorization)) return res.status(401).end();
+  const raw = typeof req.body === "string" ? req.body : JSON.stringify(req.body || {});
+  res.json({ ok: ai.workerResult(String(req.query.id || ""), raw) });
+});
 
 app.get("/api/me", (req, res) => {
   const cu = currentUser(req); if (!cu) return res.json({ user: null });

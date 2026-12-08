@@ -142,3 +142,13 @@ Hors de leur salon, `/exercice` et `/defi` répondent en privé (visible par toi
 `/setup` (administrateurs) relance la création et remet à jour les messages du bot.
 
 Le bot a besoin des permissions **Gérer les salons, Gérer les rôles, Gérer les fils, Gérer les messages, Envoyer des messages dans les fils** : s'il lui en manque, son lien de ré-autorisation est affiché dans les logs.
+
+## Prof IA (gratuit, sur ton PC)
+
+Le Prof IA (site + `/prof` sur Discord) tourne avec **Ollama** et le modèle **qwen3-vl:4b** sur le PC du créateur.
+Il lit les photos d'exercices, répond à l'oral (micro et voix du navigateur, Chrome/Edge) et fait tracer les courbes par le site.
+
+- Installation : dossier `prof-ia-masterclass` sur le Bureau → double-clic sur `INSTALLER-PROF-IA.cmd`. Il redémarre ensuite tout seul avec Windows.
+- Arrêt : `ARRETER-PROF-IA.cmd`. PC éteint = le site affiche « Le Prof IA dort », le reste marche.
+- Sécurité : le PC n'ouvre aucun port ; le programme va chercher les questions sur le site avec un jeton secret dérivé de `DISCORD_CLIENT_SECRET` (si tu changes ce secret, il faut régénérer le jeton). Le modèle du dossier `pc/` du dépôt n'a pas le jeton : ne l'y mets jamais.
+- Réglages (variables Northflank, facultatifs) : `AI_LOCAL_MODEL` (défaut `qwen3-vl:4b`), `AI_LOCAL_THINK` (`false` = plus rapide, moins fiable), `AI_DAILY_LIMIT` (défaut 30 questions/jour/élève), `ANTHROPIC_API_KEY` (secours payant, facultatif).

@@ -9,6 +9,7 @@ const { profile, leaderboard, rankOf, displayName, avatarUrl } = require("./lib/
 const ai = require("./lib/ai");
 const tts = require("./lib/tts");
 const convs = require("./lib/convs");
+const pages = require("./lib/pages");
 
 const env = k => (process.env[k] || "").trim();
 const CFG = {
@@ -25,6 +26,7 @@ const missing = ["clientId", "clientSecret", "botToken"].filter(k => !CFG[k]);
 if (missing.length) { console.error("\n❌ Il manque des infos dans le fichier .env : " + missing.join(", ") + "\n"); process.exit(1); }
 const REDIRECT = CFG.publicUrl + "/auth/callback";
 const SECURE = CFG.publicUrl.startsWith("https://");
+pages.setBase(CFG.publicUrl);
 const API = "https://discord.com/api/v10";
 
 async function discord(pathname, opts = {}) {
@@ -133,6 +135,7 @@ app.post("/api/ai", needAuth, (req, res) => {
     const c = (b.conv && convs.get(req.uid, b.conv)) || convs.create(req.uid, { from: "site", title: typeof b.title === "string" && b.title.trim() ? convs.titleFrom(b.title) : "" });
     const q = text || "Peux-tu m'aider avec cet exercice ? (photo jointe)";
     const i0 = convs.append(c, "user", q, "site"); if (images.length) c.msgs[i0].img = images.length;
+    opts.expand = t => pages.expand(req.uid, t);
     const job = ai.submit(req.uid, convs.forAI(c, images), opts, {
       done: answer => { convs.append(c, "assistant", answer, "site"); bot.mirror(c, q, answer).catch(() => {}); },
       fail: () => convs.dropLastUser(c)
@@ -213,6 +216,12 @@ app.get("/api/leaderboard", (req, res) => {
 /* ---------------- fichiers du site ---------------- */
 // Pages et scripts : le navigateur revérifie à chaque visite (sinon une mise à jour peut rester invisible jusqu'à 1 h).
 // Polices et images de KaTeX : gardées 7 jours.
+/* Fiches d'exercices créées par le Prof IA (publiques, avec un identifiant difficile à deviner) */
+app.get("/p/:id", (req, res) => {
+  const p = pages.get(req.params.id);
+  if (!p) return res.status(404).type("html").send("<!doctype html><meta charset=utf-8><p style='font-family:sans-serif;padding:24px'>Cette fiche n'existe pas (ou plus).</p>");
+  res.type("html").send(pages.pageHtml(p));
+});
 app.get("/favicon.ico", (req, res) => res.redirect(301, "/icon-32.png"));
 app.use(express.static(path.join(__dirname, "public"), { extensions: ["html"], setHeaders: (res, f) => {
   res.setHeader("Cache-Control", /\.(html|js|css)$/.test(f) && !/[\\/]vendor[\\/]/.test(f) ? "no-cache" : "public, max-age=604800");

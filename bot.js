@@ -1,5 +1,5 @@
 /* Masterclass 1re — bot Discord.
-   Commandes : /exercice, /defi, /profil, /classement, /site, /aide, /prof, /conversation, /controle, /setup (admin)
+   Commandes : /exercice, /page, /defi, /profil, /classement, /site, /aide, /prof, /conversation, /controle, /setup (admin)
    + Prof IA : conversations privées (fils ou messages privés) partagées avec le site, réponses lues à voix haute,
      réponse quand on le mentionne, premier coup de pouce dans le forum d'entraide
    + rôles automatiques (élève lié, niveaux), structure du serveur (salons, forum d'entraide),
@@ -17,6 +17,7 @@ const { profile, leaderboard, rankOf, displayName } = require("./lib/profile");
 const { LAYOUT, SHORT, EXTRA_TAGS, NOTIF_ROLE } = require("./lib/layout");
 const ai = require("./lib/ai");
 const convs = require("./lib/convs");
+const pages = require("./lib/pages");
 const tts = require("./lib/tts");
 const { speakable } = require("./lib/speak");
 
@@ -59,6 +60,8 @@ module.exports = function makeBot(CFG) {
     new SlashCommandBuilder().setName("exercice").setDescription("Un exercice de maths corrigé, généré à l'instant")
       .addStringOption(o => o.setName("chapitre").setDescription("Le chapitre (au hasard si vide)").addChoices(...chapterChoices))
       .addStringOption(o => o.setName("theme").setDescription("Le type d'exercice").setAutocomplete(true)),
+    new SlashCommandBuilder().setName("page").setDescription("Une fiche d'exercices corrigés sur le thème de ton choix, créée par le Prof IA")
+      .addStringOption(o => o.setName("sujet").setDescription("Le thème, par ex. « dérivée d'une fonction en un point »").setRequired(true).setMaxLength(200)),
     new SlashCommandBuilder().setName("defi").setDescription("Le défi du jour : le même exercice pour tout le monde, gros bonus d'XP"),
     new SlashCommandBuilder().setName("profil").setDescription("Ta progression sur la Masterclass (ou celle d'un membre)")
       .addUserOption(o => o.setName("membre").setDescription("Voir le profil de quelqu'un d'autre")),
@@ -619,7 +622,7 @@ module.exports = function makeBot(CFG) {
     channel.sendTyping().catch(() => {});
     const typing = setInterval(() => channel.sendTyping().catch(() => {}), 8000);
     try {
-      const r = await ai.ask(uid, convs.forAI(c, images), { where: "discord", maxTokens: 900, deep: !!opts.deep, extra: opts.extra });
+      const r = await ai.ask(uid, convs.forAI(c, images), { where: "discord", maxTokens: 900, deep: !!opts.deep, extra: opts.extra, expand: t => pages.expand(uid, t) });
       const idx = convs.append(c, "assistant", r.text, "discord");
       await sendAnswer(channel, c, idx, r, replyTo, opts);
     } catch (e) {
@@ -785,6 +788,22 @@ module.exports = function makeBot(CFG) {
           const sc = scope(i, ["entrainement", "thread"]);
           return i.reply({ content: sc.hint.trim() || undefined, embeds: [exEmbed(r.ex)], components: exRows(r.id, r.ex), flags: sc.eph ? MessageFlags.Ephemeral : undefined });
         }
+        if (n === "page") {
+          const sujet = i.options.getString("sujet", true), sc = scope(i, ["entrainement", "thread"]);
+          if (!ai.enabled()) return i.reply({ content: "😴 Le Prof IA dort en ce moment. Réessaie un peu plus tard !", flags: MessageFlags.Ephemeral });
+          await i.deferReply({ flags: sc.eph ? MessageFlags.Ephemeral : undefined });
+          try {
+            const p = await pages.createPage(i.user.id, sujet);
+            const e = new EmbedBuilder().setColor(0x7c5cff).setTitle("📄 " + cut(p.title, 200))
+              .setDescription(cut(`Fiche sur **${cut(sujet, 120)}** : énoncé puis corrigé à déplier.\n\n${p.enonce.slice(0, 900)}`, 1500))
+              .setFooter({ text: "Créée par le Prof IA · l'IA peut se tromper, vérifie avec le cours" });
+            return i.editReply({ content: sc.hint.trim() || undefined, embeds: [e], components: [new ActionRowBuilder().addComponents(
+              new ButtonBuilder().setLabel("Ouvrir la fiche").setEmoji("📄").setStyle(ButtonStyle.Link).setURL(pages.url(p.id)))] });
+          } catch (e) {
+            if (e.code === "quota") return i.editReply(`⏳ Tu as utilisé tes ${ai.CONF.daily} questions du jour. Reviens demain !`);
+            return i.editReply("⚠️ Je n'ai pas réussi à créer la fiche. Réessaie dans un instant.");
+          }
+        }
         if (n === "defi") {
           const D = daily(), sc = scope(i, ["defi"]);
           return i.reply({ content: `**${D.solved.length}** élève(s) l'ont déjà résolu aujourd'hui.` + sc.hint, embeds: [exEmbed(D.ex, { daily: true })], components: exRows("daily-" + D.date, D.ex, true), flags: sc.eph ? MessageFlags.Ephemeral : undefined });
@@ -800,7 +819,7 @@ module.exports = function makeBot(CFG) {
           try {
             let images;
             if (att) { const r = await fetch(att.url); if (!r.ok) throw new Error("photo " + r.status); images = [Buffer.from(await r.arrayBuffer()).toString("base64")]; }
-            const r = await ai.ask(i.user.id, [{ role: "user", content: q, images }], { where: "discord", maxTokens: 700, deep: !!i.options.getBoolean("approfondi") });
+            const r = await ai.ask(i.user.id, [{ role: "user", content: q, images }], { where: "discord", maxTokens: 700, deep: !!i.options.getBoolean("approfondi"), expand: t => pages.expand(i.user.id, t) });
             const conv = convs.create(i.user.id, { from: "discord", msgs: [{ role: "user", content: q }, { role: "assistant", content: r.text }] });
             const answer = site.richToDiscord(r.text.replace(/```graphe[\s\S]*?```/g, `📈 *Graphique : ouvre le Prof IA sur ${siteUrl} pour le voir tracé.*`));
             const e = new EmbedBuilder().setColor(0x7c5cff).setAuthor({ name: "Prof IA · " + (i.member && i.member.displayName || i.user.username) + " demande :" })
@@ -864,6 +883,7 @@ module.exports = function makeBot(CFG) {
         if (n === "site") return i.reply({ flags: scope(i, []).eph ? MessageFlags.Ephemeral : undefined, embeds: [new EmbedBuilder().setColor(0x2450c8).setTitle("📚 Masterclass Maths 1re").setDescription(`Tout le programme de spécialité maths de Première : 164 leçons en vidéo, QCM, problèmes corrigés, labos interactifs, entraînement infini, DS blancs.\n\n🔗 **Lie ton compte Discord** sur le site pour sauvegarder ta progression, gagner des rôles de niveau et apparaître au \`/classement\`.`)], components: [siteRow()] });
         if (n === "aide") return i.reply({ flags: MessageFlags.Ephemeral, embeds: [new EmbedBuilder().setColor(0x2450c8).setTitle("🤖 Comment ça marche").setDescription([
           "`/exercice` — un exercice corrigé, nouveau à chaque fois (choisis un chapitre et un thème si tu veux).",
+          "`/page` — une fiche d'exercices corrigés sur le thème de ton choix (ou demande-le au Prof IA : il te la crée).",
           "`/defi` — le défi du jour, le même pour tout le monde : +40 XP, et bonus pour les 3 premiers.",
           "`/profil` — ton niveau, ton XP, ta progression par chapitre.",
           "`/classement` — le top 10 du serveur.",

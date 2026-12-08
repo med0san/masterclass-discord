@@ -174,3 +174,10 @@ La clé reste uniquement dans Northflank : ne la mets jamais dans un fichier du 
 - Le bot met à jour tout seul son avatar, sa bannière et sa description (fichiers dans `public/brand/`).
 - Pour lire les messages des fils, le bot active lui-même l'option « Message Content Intent » de l'application au démarrage. Si Discord refuse, active-la à la main : portail développeur → ton application → **Bot** → **Message Content Intent**. Sans elle, il faut mentionner le bot dans les fils.
 - Pour les fils privés, le bot a besoin des droits « Créer des fils » : ré-autorise-le une fois avec le lien que le bot affiche dans les logs (rien n'est supprimé). Sans ça, les conversations se font en message privé.
+
+## Fiches d'exercices créées par le Prof IA
+- Dans une conversation (site ou Discord), l'élève demande des exercices : le Prof IA crée une **fiche corrigée** (énoncé + corrigé dépliable) et envoie son lien, par exemple `https://maths.zetsu.fr/p/…`.
+- Sur Discord, la commande `/page sujet:…` fait la même chose directement.
+- Les fiches sont enregistrées dans la base (`pages`) et gardées lors des sauvegardes.
+- Le Prof IA ne doit plus inventer de liens : les adresses qui ne sont ni celles du site ni celles de Discord sont retirées automatiquement.
+- Les formules écrites en LaTeX sans `$` sont converties pour Discord (`\( … \)`, `\[ … \]`, bloc entre crochets).

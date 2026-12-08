@@ -17,7 +17,7 @@
   };
   // affichage d'une réponse attendue : entier, décimal court, multiple de π, fraction, sinon valeur approchée
   M.ans = function (v) {
-    if (v >= 1e300) return "+∞"; if (v <= -1e300) return MINUS + "∞"; if (!isFinite(v)) return "?"; const sg = v < 0 ? MINUS : "", a = Math.abs(v);
+    if (v >= 1e300) return "+∞"; if (v <= -1e300) return MINUS + "∞"; if (!isFinite(v)) return "?"; if (v !== 0 && (Math.abs(v) < 1e-2 || Math.abs(v) >= 1e6)) { const e = Math.floor(Math.log10(Math.abs(v))); const m = +(v / Math.pow(10, e)).toPrecision(3); return (m < 0 ? MINUS : "") + String(Math.abs(m)).replace(".", ",") + " × 10^" + (e < 0 ? MINUS : "") + Math.abs(e); } const sg = v < 0 ? MINUS : "", a = Math.abs(v);
     if (M.isInt(v)) return sg + Math.round(a);
     if (Math.abs(a * 1000 - Math.round(a * 1000)) < 1e-6) return sg + (+a.toFixed(3)).toString().replace(".", ",");
     const k = v / Math.PI * 12; if (M.isInt(k)) { const g = M.gcd(Math.round(k), 12), p = Math.abs(Math.round(k)) / g, q = 12 / g; return sg + (p === 1 ? "" : p) + "π" + (q === 1 ? "" : "/" + q); }
@@ -99,7 +99,14 @@
     let s = String(str).replace(/[{}\[\]]/g, " ").replace(/\b(ou|et)\b/gi, ";").replace(/\|/g, ";");
     const toks = s.split(";").map(t => t.replace(/^[^=]*=/, "").trim()).filter(Boolean);
     const vals = [];
-    for (const t of toks) { try { vals.push(M.evalExpr(t)); } catch (e) { return { err: t, vals: [] }; } }
+    for (let t of toks) {
+      t = t.replace(/(\d)[eE]([-+]?\d+)(?![\d.,])/g, "$1*10^($2)");
+      try { vals.push(M.evalExpr(t)); continue; } catch (e) {}
+      // réponse avec unité (« 9,8 m/s », « 300 K ») ou notation 3,2e-19
+      const m = t.match(/^(.*?[\d)])\s*([a-zµ°ωΩ%][\w\/·.²³⁻¹^\-µΩ°]*)$/i);
+      const core = m && !/^(pi|e|inf|ln|exp|sqrt)$/i.test(m[2]) ? m[1] : t;
+      try { vals.push(M.evalExpr(core)); } catch (e) { return { err: t, vals: [] }; }
+    }
     return { vals };
   };
   // ±∞ : stocké comme ±1e308 dans les fichiers de données (le JSON ne connaît pas Infinity)

@@ -135,6 +135,13 @@ Dans tous les cas, lance **`npm run verifier`** (ou relance `LANCER.bat`) : il d
 - La progression (%) et le bac blanc sont séparés par niveau ; l'XP est commune.
 - Sur Discord : `/exercice` et `/controle` proposent les chapitres des deux niveaux (tape quelques lettres, la liste se filtre). Le défi du jour alterne Première et Terminale. Le forum a un tag « Terminale ».
 
+## La partie Physique-chimie (Terminale)
+
+- Troisième bouton **Physique-chimie** sur l'accueil (lien direct `/#phy`).
+- 14 chapitres, 56 leçons (cours, méthode, exemple, 2 QCM, problème corrigé), une fiche et un DS par chapitre, un bac blanc, des exercices infinis (`public/gens-phy.js`).
+- Les réponses acceptent les unités (« 9,8 m/s ») et la notation scientifique (« 3,2e-19 » ou « 3,2×10^-19 »).
+- Sources : `sources/physique-tle/` (`node build.js` vérifie et régénère `public/data/p*.js`).
+
 ## Le serveur Discord (créé par le bot)
 
 Au démarrage, le bot crée ce qui manque sur le serveur (il ne supprime ni ne renomme jamais rien) :

@@ -7,6 +7,8 @@ const { db, save } = require("./lib/db");
 const site = require("./lib/site");
 const { profile, leaderboard, rankOf, displayName, avatarUrl } = require("./lib/profile");
 const ai = require("./lib/ai");
+const tts = require("./lib/tts");
+const convs = require("./lib/convs");
 
 const env = k => (process.env[k] || "").trim();
 const CFG = {
@@ -115,12 +117,28 @@ app.get("/auth/callback", async (req, res) => {
 app.post("/auth/logout", (req, res) => { const u = currentUser(req); if (u) { delete db.sessions[u.sid]; save(); } setCookie(res, COOKIE, "", 0); res.json({ ok: true }); });
 
 /* ---------------- API utilisée par le site ---------------- */
-app.get("/api/config", (req, res) => res.json({ discord: true, invite: CFG.invite || null, bot: bot.info(), ai: ai.status() }));
+app.get("/api/config", (req, res) => res.json({ discord: true, invite: CFG.invite || null, bot: bot.info(), ai: { ...ai.status(), voice: tts.status().enabled } }));
 
 /* Prof IA : réservé aux élèves connectés (évite les abus), quota quotidien par élève */
 const isB64 = x => typeof x === "string" && x.length < 2.2e6 && /^[A-Za-z0-9+/=]+$/.test(x);
 app.post("/api/ai", needAuth, (req, res) => {
   const b = req.body || {};
+  const opts = { context: String(b.context || "").slice(0, 300), where: "site", deep: !!b.deep, oral: !!b.oral };
+  // Panneau actuel : la conversation est gardée sur le serveur (et partagée avec Discord)
+  if (typeof b.text === "string") {
+    const text = b.text.trim().slice(0, 6000), images = b.images || [];
+    if (!Array.isArray(images) || images.length > 2 || !images.every(isB64) || (!text && !images.length)) return res.status(400).json({ error: "bad" });
+    if (!ai.enabled()) return res.status(503).json({ error: "off" });
+    if (ai.quota(req.uid).left <= 0) return res.status(429).json({ error: "quota", limit: ai.CONF.daily });
+    const c = (b.conv && convs.get(req.uid, b.conv)) || convs.create(req.uid, { from: "site", title: typeof b.title === "string" && b.title.trim() ? convs.titleFrom(b.title) : "" });
+    const q = text || "Peux-tu m'aider avec cet exercice ? (photo jointe)";
+    const i0 = convs.append(c, "user", q, "site"); if (images.length) c.msgs[i0].img = images.length;
+    const job = ai.submit(req.uid, convs.forAI(c, images), opts, {
+      done: answer => { convs.append(c, "assistant", answer, "site"); bot.mirror(c, q, answer).catch(() => {}); },
+      fail: () => convs.dropLastUser(c)
+    });
+    return res.json({ job, conv: c.id });
+  }
   if (!Array.isArray(b.messages) || b.messages.length > 40) return res.status(400).json({ error: "bad" });
   let imgs = 0;
   for (const m of b.messages) {
@@ -131,14 +149,30 @@ app.post("/api/ai", needAuth, (req, res) => {
   if (imgs > 6) return res.status(400).json({ error: "bad" });
   if (!ai.enabled()) return res.status(503).json({ error: "off" });
   if (ai.quota(req.uid).left <= 0) return res.status(429).json({ error: "quota", limit: ai.CONF.daily });
-  const opts = { context: String(b.context || "").slice(0, 300), where: "site", deep: !!b.deep };
   if (b.async) return res.json({ job: ai.submit(req.uid, b.messages, opts) });
   // ancienne version du panneau encore en cache chez l'élève : réponse en une fois
   ai.ask(req.uid, b.messages, opts).then(r => res.json({ text: r.text, left: r.left === Infinity ? null : r.left }))
     .catch(e => res.status(e.code === "quota" ? 429 : e.code === "off" ? 503 : 502).json({ error: e.code || "api", limit: ai.CONF.daily }));
 });
 app.get("/api/ai/job/:id", needAuth, (req, res) => { const j = ai.job(req.uid, req.params.id); if (!j) return res.status(404).json({ error: "inconnu" }); res.json(j); });
-app.get("/api/ai/quota", needAuth, (req, res) => { const q = ai.quota(req.uid); res.json({ ...ai.status(), left: q.left === Infinity ? null : q.left, limit: q.limit === Infinity ? null : q.limit }); });
+/* Conversations du Prof IA (les mêmes que sur Discord) */
+const convOut = c => ({ id: c.id, title: c.title || "Conversation", from: c.from, discord: !!c.thread, dm: !!c.dm, u: c.u, msgs: c.msgs.map(m => ({ role: m.role, content: m.content, src: m.src, img: m.img || 0 })) });
+app.get("/api/convs", needAuth, (req, res) => res.json({ convs: convs.list(req.uid), discord: !!bot.info().ready }));
+app.get("/api/convs/:id", needAuth, (req, res) => { const c = convs.get(req.uid, req.params.id); if (!c) return res.status(404).json({ error: "inconnu" }); res.json(convOut(c)); });
+app.delete("/api/convs/:id", needAuth, (req, res) => res.json({ ok: convs.remove(req.uid, req.params.id) }));
+app.post("/api/convs/:id/discord", needAuth, async (req, res) => {
+  const c = convs.get(req.uid, req.params.id); if (!c) return res.status(404).json({ error: "inconnu" });
+  try { const o = await bot.openConversation(req.uid, c); res.json({ url: o.url, dm: !!c.dm }); }
+  catch (e) { res.status(503).json({ error: e.code === 50007 ? "dm" : "discord", invite: CFG.invite || null }); }
+});
+/* Voix du Prof IA (ElevenLabs) : si indisponible, le navigateur lit lui-même la réponse */
+app.post("/api/tts", needAuth, async (req, res) => {
+  try {
+    const audio = await tts.speak(req.uid, (req.body || {}).text, ai.isOwner(req.uid));
+    res.setHeader("Content-Type", "audio/mpeg"); res.setHeader("Cache-Control", "private, max-age=3600"); res.end(audio);
+  } catch (e) { res.status(e.code === "bad" ? 400 : 503).json({ error: e.code || "api", fallback: true }); }
+});
+app.get("/api/ai/quota", needAuth, (req, res) => { const q = ai.quota(req.uid); res.json({ ...ai.status(), voice: tts.status().enabled, left: q.left === Infinity ? null : q.left, limit: q.limit === Infinity ? null : q.limit }); });
 
 /* Programme du PC qui fait tourner le modèle local (voir pc/prof-ia-worker.ps1) */
 app.get("/api/ai-worker/next", (req, res) => { if (!ai.workerAuth(req.headers.authorization)) return res.status(401).end(); ai.workerNext(res); });
@@ -179,6 +213,7 @@ app.get("/api/leaderboard", (req, res) => {
 /* ---------------- fichiers du site ---------------- */
 // Pages et scripts : le navigateur revérifie à chaque visite (sinon une mise à jour peut rester invisible jusqu'à 1 h).
 // Polices et images de KaTeX : gardées 7 jours.
+app.get("/favicon.ico", (req, res) => res.redirect(301, "/icon-32.png"));
 app.use(express.static(path.join(__dirname, "public"), { extensions: ["html"], setHeaders: (res, f) => {
   res.setHeader("Cache-Control", /\.(html|js|css)$/.test(f) && !/[\\/]vendor[\\/]/.test(f) ? "no-cache" : "public, max-age=604800");
 } }));

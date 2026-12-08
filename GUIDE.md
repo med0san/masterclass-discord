@@ -152,3 +152,25 @@ Il lit les photos d'exercices, répond à l'oral (micro et voix du navigateur, C
 - Arrêt : `ARRETER-PROF-IA.cmd`. PC éteint = le site affiche « Le Prof IA dort », le reste marche.
 - Sécurité : le PC n'ouvre aucun port ; le programme va chercher les questions sur le site avec un jeton secret dérivé de `DISCORD_CLIENT_SECRET` (si tu changes ce secret, il faut régénérer le jeton). Le modèle du dossier `pc/` du dépôt n'a pas le jeton : ne l'y mets jamais.
 - Réglages (variables Northflank, facultatifs) : `AI_LOCAL_MODEL` (défaut `qwen3-vl:4b`), `AI_LOCAL_THINK` (`false` = plus rapide, moins fiable), `AI_DAILY_LIMIT` (défaut 30 questions/jour/élève), `ANTHROPIC_API_KEY` (secours payant, facultatif).
+
+## Voix du Prof IA (ElevenLabs, facultatif)
+
+Sans réglage, le Prof IA lit ses réponses avec la voix du navigateur. Avec ElevenLabs, il parle avec la voix **Joseph** (française, calme, pédagogique) sur le site **et** sur Discord (bouton 🔊).
+
+1. Dans Northflank → service **masterclass-discord** → **Environment** → **Edit**, ajoute la variable `ELEVENLABS_API_KEY` avec ta clé ElevenLabs (elle commence par `sk_`), puis **Update & restart**.
+2. C'est tout : le site lit ton solde ElevenLabs et s'arrête juste avant la fin de tes crédits (réserve de 1 %). Chaque élève a 15 000 caractères de voix par jour (toi : illimité) ; les phrases déjà lues ne coûtent rien.
+
+Réglages facultatifs : `ELEVENLABS_VOICE_ID` (une autre voix), `ELEVENLABS_MODEL` (`eleven_flash_v2_5` = plus rapide et 2 fois moins cher ; par défaut `eleven_multilingual_v2`, le plus naturel), `ELEVENLABS_DAILY_CHARS`.
+
+La clé reste uniquement dans Northflank : ne la mets jamais dans un fichier du dépôt (il est public).
+
+## Prof IA sur Discord
+
+- Salon **🤖・prof-ia** (créé tout seul) : bouton **💬 Nouvelle conversation** → un fil privé rien que pour l'élève. Chaque conversation garde sa mémoire ; **📂 Mes conversations** pour les reprendre.
+- Les conversations sont **les mêmes sur le site** (panneau 🤖 → 📂) : on commence d'un côté, on continue de l'autre (bouton « 💬 Continuer sur Discord » sur le site, « 🌐 Sur le site » sur Discord).
+- Mentionner le bot n'importe où = question rapide ; on peut aussi lui écrire en message privé.
+- Forum d'entraide : le Prof IA poste un premier coup de pouce sous chaque nouvelle question.
+- `/controle` : plan de révision + rappel chaque soir à 18 h en message privé.
+- Le bot met à jour tout seul son avatar, sa bannière et sa description (fichiers dans `public/brand/`).
+- Pour lire les messages des fils, le bot active lui-même l'option « Message Content Intent » de l'application au démarrage. Si Discord refuse, active-la à la main : portail développeur → ton application → **Bot** → **Message Content Intent**. Sans elle, il faut mentionner le bot dans les fils.
+- Pour les fils privés, le bot a besoin des droits « Créer des fils » : ré-autorise-le une fois avec le lien que le bot affiche dans les logs (rien n'est supprimé). Sans ça, les conversations se font en message privé.

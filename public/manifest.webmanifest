@@ -1,0 +1,16 @@
+{
+  "name": "Masterclass Maths 1re",
+  "short_name": "Maths 1re",
+  "description": "Réviser la spécialité maths de Première : cours, exercices corrigés, Prof IA et défi du jour.",
+  "lang": "fr",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fbfaf6",
+  "theme_color": "#2450c8",
+  "icons": [
+    { "src": "/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

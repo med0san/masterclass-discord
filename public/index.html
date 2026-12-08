@@ -5,6 +5,24 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <title>Maths 1re — Masterclass</title>
+<meta name="description" content="Réviser la spécialité maths de Première : cours en vidéo, exercices corrigés pas à pas, Prof IA qui répond à l'écrit et à l'oral, défi du jour et classement Discord.">
+<meta name="theme-color" content="#2450c8">
+<link rel="icon" type="image/png" sizes="32x32" href="/icon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="apple-mobile-web-app-title" content="Maths 1re">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Masterclass Maths 1re">
+<meta property="og:locale" content="fr_FR">
+<meta property="og:title" content="Masterclass Maths 1re — réviser la spécialité maths de Première">
+<meta property="og:description" content="Cours en vidéo, exercices corrigés pas à pas, Prof IA et défi du jour. Gratuit, avec le serveur Discord de la classe.">
+<meta property="og:url" content="https://maths.zetsu.fr/">
+<meta property="og:image" content="https://maths.zetsu.fr/og-image.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Masterclass Maths 1re : une parabole sur papier à petits carreaux et la liste des chapitres">
+<meta name="twitter:card" content="summary_large_image">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&family=Atkinson+Hyperlegible:wght@400;700&family=Caveat:wght@600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="vendor/katex/katex.min.css">
@@ -195,6 +213,20 @@ h2.t{font-size:clamp(24px,3.2vw,36px)}h3.sec{font-size:15.5px;color:var(--c)}
 .dk-talk{border:1.5px solid var(--line);background:var(--bg);color:inherit;border-radius:999px;padding:6px 12px;font:600 13px/1 inherit;cursor:pointer}
 .dk-talk.on{background:var(--green);border-color:transparent;color:#fff}
 .dk-msg.bot:has(.dk-graph){max-width:100%;width:100%}
+.dk-src{display:block;margin-top:6px;font-size:12px;opacity:.7}
+.dk-convs{flex:1;overflow:auto;display:flex;flex-direction:column;gap:8px;padding:4px 2px}
+.dk-convh{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.dk-conv{display:flex;gap:6px;align-items:stretch}
+.dk-convo{flex:1;text-align:left;border:1px solid var(--line);background:var(--paper);border-radius:12px;padding:9px 12px;cursor:pointer;display:flex;flex-direction:column;gap:3px;font:inherit;color:inherit}
+.dk-convo span{font-weight:600}.dk-convo small{color:var(--mute)}
+.dk-conv.on .dk-convo{border-color:var(--blue);background:var(--blue-s)}
+.dk-convo:hover{border-color:var(--blue)}
+#dk-list[aria-pressed=true]{background:var(--blue-s)}
+.dk-msg{position:relative}.dk-say{position:absolute;right:-6px;bottom:-10px;width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:var(--paper);font-size:14px;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,.12)}
+.dk-say.on{background:var(--blue);color:#fff;border-color:transparent;animation:dkp 1.2s infinite}
+.dk-msg.bot{margin-bottom:8px}
+.dk-ask{display:inline-flex;align-items:center;gap:6px;margin:10px 0 0;border:1.5px dashed var(--blue);background:var(--blue-s);color:var(--blue);border-radius:999px;padding:7px 14px;font:600 14px/1.2 inherit;cursor:pointer}
+.dk-ask:hover{border-style:solid}
 .dk-wt{font-size:13px;color:var(--mute)}
 .dk-panel iframe{border-radius:12px;border:0;min-height:232px}
 @media (max-width:520px){.dock{right:10px;bottom:10px}.dk-main span{display:none}.dk-panel{max-height:calc(100vh - 90px)}}
@@ -262,23 +294,23 @@ footer{max-width:1360px;margin:auto;padding:0 max(2vw,14px) 40px;color:var(--mut
 
 <script src="vendor/katex/katex.min.js"></script>
 <script src="vendor/katex/auto-render.min.js"></script>
-<script src="data/second.js?v=20261208b"></script>
-<script src="data/suitesgen.js?v=20261208b"></script>
-<script src="data/suitesag.js?v=20261208b"></script>
-<script src="data/derloc.js?v=20261208b"></script>
-<script src="data/derglob.js?v=20261208b"></script>
-<script src="data/exp.js?v=20261208b"></script>
-<script src="data/trigo.js?v=20261208b"></script>
-<script src="data/ps.js?v=20261208b"></script>
-<script src="data/georep.js?v=20261208b"></script>
-<script src="data/proba.js?v=20261208b"></script>
-<script src="data/va.js?v=20261208b"></script>
-<script src="core.js?v=20261208b"></script>
-<script src="gens.js?v=20261208b"></script>
-<script src="labs.js?v=20261208b"></script>
-<script src="account.js?v=20261208b"></script>
-<script src="app.js?v=20261208b"></script>
-<script src="answer.js?v=20261208b"></script>
-<script src="dock.js?v=20261208b"></script>
+<script src="data/second.js?v=20261208d"></script>
+<script src="data/suitesgen.js?v=20261208d"></script>
+<script src="data/suitesag.js?v=20261208d"></script>
+<script src="data/derloc.js?v=20261208d"></script>
+<script src="data/derglob.js?v=20261208d"></script>
+<script src="data/exp.js?v=20261208d"></script>
+<script src="data/trigo.js?v=20261208d"></script>
+<script src="data/ps.js?v=20261208d"></script>
+<script src="data/georep.js?v=20261208d"></script>
+<script src="data/proba.js?v=20261208d"></script>
+<script src="data/va.js?v=20261208d"></script>
+<script src="core.js?v=20261208d"></script>
+<script src="gens.js?v=20261208d"></script>
+<script src="labs.js?v=20261208d"></script>
+<script src="account.js?v=20261208d"></script>
+<script src="app.js?v=20261208d"></script>
+<script src="answer.js?v=20261208d"></script>
+<script src="dock.js?v=20261208d"></script>
 </body>
 </html>

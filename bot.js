@@ -1,18 +1,24 @@
 /* Masterclass 1re — bot Discord.
-   Commandes : /exercice, /defi, /profil, /classement, /site, /aide, /setup (admin)
+   Commandes : /exercice, /defi, /profil, /classement, /site, /aide, /prof, /conversation, /controle, /setup (admin)
+   + Prof IA : conversations privées (fils ou messages privés) partagées avec le site, réponses lues à voix haute,
+     réponse quand on le mentionne, premier coup de pouce dans le forum d'entraide
    + rôles automatiques (élève lié, niveaux), structure du serveur (salons, forum d'entraide),
    défi publié chaque matin à 7 h, classement tenu à jour, annonces dans les bons salons. */
 const {
   Client, GatewayIntentBits, Events, REST, Routes, SlashCommandBuilder, EmbedBuilder, ActionRowBuilder,
-  ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, PermissionFlagsBits, MessageFlags, ChannelType
+  ButtonBuilder, ButtonStyle, ModalBuilder, TextInputBuilder, TextInputStyle, PermissionFlagsBits, MessageFlags, ChannelType,
+  Partials, IntentsBitField, StringSelectMenuBuilder, AttachmentBuilder, ActivityType
 } = require("discord.js");
-const crypto = require("crypto");
+const crypto = require("crypto"), fs = require("fs"), path = require("path");
 const { db, save, onSave, onShutdown, restore, isFresh } = require("./lib/db");
 const backup = require("./lib/backup");
 const site = require("./lib/site");
 const { profile, leaderboard, rankOf, displayName } = require("./lib/profile");
 const { LAYOUT, SHORT, EXTRA_TAGS, NOTIF_ROLE } = require("./lib/layout");
 const ai = require("./lib/ai");
+const convs = require("./lib/convs");
+const tts = require("./lib/tts");
+const { speakable } = require("./lib/speak");
 
 const COL = { second: 0x2450c8, suitesgen: 0x0e7c86, suitesag: 0x0b8a5f, derloc: 0xc2410c, derglob: 0xb4235a, exp: 0x5b47c9, trigo: 0x0369a1, ps: 0x7a3fb8, georep: 0xa16207, proba: 0xbe123c, va: 0x4d7c0f };
 const EMO = { second: "📈", suitesgen: "🔢", suitesag: "🪜", derloc: "📐", derglob: "📉", exp: "🚀", trigo: "🎯", ps: "🧲", georep: "🗺️", proba: "🎲", va: "📊" };
@@ -20,7 +26,9 @@ const LINKED_ROLE = "🎓 Élève Masterclass";
 const P = PermissionFlagsBits;
 // gérer les rôles / salons / fils / messages, inviter, voir, écrire (aussi dans les fils), liens, fichiers, historique, réactions
 const PERMS = [P.ManageRoles, P.ManageChannels, P.ManageThreads, P.ManageMessages, P.CreateInstantInvite, P.ViewChannel,
-  P.SendMessages, P.SendMessagesInThreads, P.EmbedLinks, P.AttachFiles, P.ReadMessageHistory, P.AddReactions].reduce((a, b) => a | b, 0n);
+  P.SendMessages, P.SendMessagesInThreads, P.EmbedLinks, P.AttachFiles, P.ReadMessageHistory, P.AddReactions,
+  P.CreatePublicThreads, P.CreatePrivateThreads, P.UseExternalEmojis].reduce((a, b) => a | b, 0n);
+const IA_COLOR = 0x7c5cff;
 const XP_EX = 10, XP_DAILY = 40, XP_DAILY_PODIUM = [30, 20, 10];
 const DAILY_HOUR = 7; // heure de Paris à laquelle le défi est publié
 
@@ -35,7 +43,10 @@ const norm = s => String(s).toLowerCase().replace(/[\s_-]+/g, "-");
 const cut = (s, n) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 
 module.exports = function makeBot(CFG) {
-  const client = new Client({ intents: [GatewayIntentBits.Guilds] });
+  // Les intentions définitives sont choisies au démarrage (voir decideIntents) : la lecture des messages
+  // n'est demandée que si elle est activée pour l'application, sinon Discord refuserait la connexion.
+  const client = new Client({ intents: [GatewayIntentBits.Guilds], partials: [Partials.Channel] });
+  let contentIntent = false;
   const LIVE = new Map(); // exercices en cours : id → { ex, tried:Set, revealed:Set, t }
   let ready = false, warnedRoles = false;
   const siteUrl = CFG.publicUrl;
@@ -58,6 +69,11 @@ module.exports = function makeBot(CFG) {
       .addStringOption(o => o.setName("question").setDescription("Ta question (énoncé, notion, étape que tu ne comprends pas…)").setRequired(true).setMaxLength(1500))
       .addAttachmentOption(o => o.setName("photo").setDescription("Une photo de l'énoncé ou de ton brouillon (facultatif)"))
       .addBooleanOption(o => o.setName("approfondi").setDescription("Réflexion approfondie : plus lent (jusqu'à 2 min) mais plus fiable sur les exercices difficiles")),
+    new SlashCommandBuilder().setName("conversation").setDescription("Ouvre une conversation privée avec le Prof IA (elle garde la mémoire de tout ce que vous vous dites)")
+      .addStringOption(o => o.setName("question").setDescription("Ta première question (facultatif)").setMaxLength(1500)),
+    new SlashCommandBuilder().setName("controle").setDescription("Un contrôle bientôt ? Plan de révision + rappels chaque soir en message privé")
+      .addStringOption(o => o.setName("chapitre").setDescription("Le chapitre du contrôle").addChoices(...chapterChoices))
+      .addIntegerOption(o => o.setName("dans").setDescription("Dans combien de jours (0 = annuler ce rappel)").setMinValue(0).setMaxValue(60)),
     new SlashCommandBuilder().setName("annonce").setDescription("(Créateur) Publie une annonce dans le salon des annonces")
       .addStringOption(o => o.setName("message").setDescription("Le texte de l'annonce (\\n pour aller à la ligne)").setRequired(true).setMaxLength(3500))
       .addStringOption(o => o.setName("titre").setDescription("Titre (facultatif)").setMaxLength(200))
@@ -115,7 +131,7 @@ module.exports = function makeBot(CFG) {
   const S = () => db.setup || (db.setup = {});
   const TYPES = { category: ChannelType.GuildCategory, text: ChannelType.GuildText, forum: ChannelType.GuildForum, voice: ChannelType.GuildVoice };
   const missingPerms = g => {
-    const need = { ManageChannels: "Gérer les salons", ManageRoles: "Gérer les rôles", SendMessagesInThreads: "Envoyer des messages dans les fils", ManageThreads: "Gérer les fils", ManageMessages: "Gérer les messages" };
+    const need = { ManageChannels: "Gérer les salons", ManageRoles: "Gérer les rôles", SendMessagesInThreads: "Envoyer des messages dans les fils", ManageThreads: "Gérer les fils", ManageMessages: "Gérer les messages", CreatePrivateThreads: "Créer des fils privés" };
     return Object.entries(need).filter(([k]) => !g.members.me.permissions.has(P[k])).map(([, v]) => v);
   };
   async function setupServer(g) {
@@ -127,7 +143,9 @@ module.exports = function makeBot(CFG) {
     await g.channels.fetch();
     const ids = S(), created = [];
     const everyone = g.roles.everyone.id, me = g.members.me.id;
-    const botAllow = [P.ViewChannel, P.SendMessages, P.SendMessagesInThreads, P.EmbedLinks, P.AttachFiles, P.ReadMessageHistory, P.AddReactions, P.ManageMessages, P.ManageThreads];
+    // le bot ne peut accorder dans un salon que les droits qu'il possède déjà sur le serveur
+    const botAllow = [P.ViewChannel, P.SendMessages, P.SendMessagesInThreads, P.EmbedLinks, P.AttachFiles, P.ReadMessageHistory, P.AddReactions, P.ManageMessages, P.ManageThreads, P.CreatePrivateThreads, P.CreatePublicThreads]
+      .filter(x => g.members.me.permissions.has(x));
     const find = (key, type, name) => {
       const known = ids[key] && g.channels.cache.get(ids[key]);
       if (known && known.type === type) return known;
@@ -146,6 +164,9 @@ module.exports = function makeBot(CFG) {
           if (c.readOnly) opts.permissionOverwrites = [
             { id: everyone, deny: [P.SendMessages, P.SendMessagesInThreads, P.CreatePublicThreads, P.CreatePrivateThreads] },
             { id: me, allow: botAllow }];
+          else if (c.threadsOnly) opts.permissionOverwrites = [
+            { id: everyone, deny: [P.SendMessages, P.CreatePublicThreads, P.CreatePrivateThreads], allow: [P.SendMessagesInThreads, P.ReadMessageHistory, P.AttachFiles] },
+            { id: me, allow: botAllow }];
           else opts.permissionOverwrites = [{ id: me, allow: botAllow }];
           if (c.type === "forum") {
             opts.availableTags = [...site.ORDER.map(k => ({ name: SHORT[k], emoji: { name: EMO[k] } })), ...EXTRA_TAGS.map(t => ({ name: t.name, emoji: { name: t.emoji }, moderated: !!t.moderated }))];
@@ -161,6 +182,7 @@ module.exports = function makeBot(CFG) {
     save();
     await ensureNotifRole(g).catch(e => console.warn("⚠ Rôle de notification :", e.message));
     await postWelcome().catch(e => console.warn("⚠ Message d'accueil :", e.message));
+    await postIAPanel().catch(e => console.warn("⚠ Salon du Prof IA :", e.message));
     await refreshLeaderboard().catch(e => console.warn("⚠ Classement :", e.message));
     await dailyTick().catch(e => console.warn("⚠ Défi du jour :", e.message));
     console.log(created.length ? `✔ Serveur complété : ${created.join(", ")}` : "✔ Structure du serveur en place.");
@@ -252,7 +274,8 @@ module.exports = function makeBot(CFG) {
         `**1. Lie ton compte** avec le bouton 🔗 ci-dessous : ta progression est sauvegardée, tu gagnes de l'XP et des rôles de niveau.`,
         `**2. Le défi du jour** tombe chaque matin à ${DAILY_HOUR} h dans ${m("defi")}. Réponds avec le bouton ✍️ : +40 XP, bonus pour les 3 premiers.`,
         `**3. Entraîne-toi** dans ${m("entrainement")} avec \`/exercice\` (un chapitre au choix, corrigé à chaque fois).`,
-        `**4. Bloqué ?** Ouvre un post dans ${m("questions")} avec le tag du chapitre — quelqu'un t'aidera.`,
+        `**4. Bloqué ?** Ouvre un post dans ${m("questions")} avec le tag du chapitre — quelqu'un t'aidera (et le Prof IA te donne un premier indice).`,
+        `**🤖 Le Prof IA** t'explique tout, en privé, dans ${m("profia")} : clique sur 💬 *Nouvelle conversation*. Il lit les photos et te répond à voix haute 🔊.`,
         `**5. Suis ta progression** avec \`/profil\`, dans ${m("progression")} et au ${m("classement")}.`,
         "",
         "Tape `/aide` à tout moment pour voir les commandes."
@@ -419,7 +442,7 @@ module.exports = function makeBot(CFG) {
     }
     if (!linked && !msg.includes("🔗")) msg += `\n🔗 Lie ton compte sur ${siteUrl} pour garder ta progression.`;
     msg += "\n\n" + correctionText(ex);
-    return i.reply({ content: cut(msg, 2000), flags: MessageFlags.Ephemeral });
+    return i.reply({ content: cut(msg, 2000), components: L.daily ? [] : [askRow(id)], flags: MessageFlags.Ephemeral });
   }
 
   /* ---------------- profils & classement ---------------- */
@@ -454,6 +477,294 @@ module.exports = function makeBot(CFG) {
   const siteRow = () => new ActionRowBuilder().addComponents(
     new ButtonBuilder().setLabel("Ouvrir le site").setEmoji("📚").setStyle(ButtonStyle.Link).setURL(siteUrl),
     new ButtonBuilder().setLabel("Lier mon compte").setEmoji("🔗").setStyle(ButtonStyle.Link).setURL(siteUrl + "/auth/login"));
+
+  /* ---------------- Prof IA sur Discord : conversations privées partagées avec le site ---------------- */
+  const iaUrl = id => `${siteUrl}/#ia-${id}`;
+  const ERR_IA = {
+    quota: () => `⏳ Tu as utilisé tes ${ai.CONF.daily} questions du jour. Reviens demain, ou relis le cours sur ${siteUrl} !`,
+    off: () => "😴 Le Prof IA dort en ce moment (l'ordinateur qui le fait tourner est éteint). Réessaie un peu plus tard !",
+    timeout: () => "⌛ Le Prof IA a mis trop de temps (beaucoup de questions en même temps ?). Réessaie dans quelques minutes.",
+    bad: () => "🤔 Je n'ai rien reçu à lire : écris ta question (ou joins une photo)."
+  };
+  const errText = e => (ERR_IA[e && e.code] || (() => "😕 Le Prof IA n'a pas pu répondre. Réessaie dans un instant."))();
+
+  async function postIAPanel() {
+    const ch = await chan("profia"); if (!ch) return;
+    const e = new EmbedBuilder().setColor(IA_COLOR).setTitle("🤖 Le Prof IA de la Masterclass")
+      .setDescription([
+        "Un prof particulier, dispo quand tu révises. Il explique pas à pas, vérifie tes calculs et te pose des petites questions pour voir si tu as compris.",
+        "",
+        "**💬 Nouvelle conversation** — le prof t'ouvre un **fil privé** (personne d'autre ne le voit). Écris-lui comme à un prof : une notion, un exercice, une étape bloquante. Tu peux envoyer une **photo** de ton énoncé ou de ton brouillon.",
+        "**🧠 Une conversation = une mémoire.** Ouvre-en une par exercice ou par chapitre ; retrouve-les avec **📂 Mes conversations**.",
+        `**🌐 Les mêmes sur le site** : panneau 🤖 Prof IA → 📂. Commence sur ton téléphone, continue sur l'ordi (et inversement).`,
+        "**🔊 Écouter** sous chaque réponse : le prof te la lit à voix haute.",
+        `**⚡ Question rapide ?** Mentionne <@${client.user.id}> dans n'importe quel salon, ou écris-lui en message privé.`,
+        "",
+        "-# Il ne donne jamais la réponse du défi du jour. L'IA peut se tromper : vérifie avec le cours. Le prof tourne sur l'ordinateur du créateur : s'il est éteint, il dort 😴"
+      ].join("\n"));
+    const row = new ActionRowBuilder().addComponents(
+      new ButtonBuilder().setCustomId("cv:new").setLabel("Nouvelle conversation").setEmoji("💬").setStyle(ButtonStyle.Primary),
+      new ButtonBuilder().setCustomId("cv:list").setLabel("Mes conversations").setEmoji("📂").setStyle(ButtonStyle.Secondary),
+      new ButtonBuilder().setLabel("Sur le site").setEmoji("🌐").setStyle(ButtonStyle.Link).setURL(siteUrl + "/#ia"));
+    const payload = { embeds: [e], components: [row] };
+    const old = await findOwn(ch, "iaMsg", x => x.embeds[0] && x.embeds[0].title === e.data.title);
+    if (old) await old.edit(payload);
+    else { const msg = await ch.send(payload); S().iaMsg = msg.id; save(); msg.pin().catch(() => {}); }
+  }
+
+  // Photos jointes à un message (2 maximum) → base64
+  async function grabImages(msg) {
+    const out = [];
+    for (const a of (msg.attachments ? [...msg.attachments.values()] : [])) {
+      if (out.length >= 2) break;
+      if (!/^image\/(png|jpe?g|webp)/.test(a.contentType || "") || a.size > 8e6) continue;
+      try { const r = await fetch(a.url); if (r.ok) out.push(Buffer.from(await r.arrayBuffer()).toString("base64")); } catch (e) { /* photo ignorée */ }
+    }
+    return out;
+  }
+  const quote = (m, n = 280) => (m.role === "user" ? "🧑‍🎓 " : "🤖 ") + cut(site.richToDiscord(m.content.replace(/```graphe?[\s\S]*?```/g, "📈 (graphique)")).replace(/\n+/g, " "), n);
+
+  // Ouvre (ou rouvre) une conversation sur Discord : fil privé dans #prof-ia, sinon message privé
+  async function openConversation(uid, c) {
+    if (!ready) { const e = new Error("bot"); e.code = "bot"; throw e; }
+    if (c.thread && !c.dm) {
+      const th = await client.channels.fetch(c.thread).catch(() => null);
+      if (th && th.isThread()) {
+        if (th.archived) await th.setArchived(false).catch(() => {});
+        await th.members.add(uid).catch(() => {});
+        return { channel: th, url: th.url, fresh: false };
+      }
+    }
+    const intro = () => {
+      const lines = ["Écris ta question ici, comme à un prof particulier. Tu peux joindre une **photo** 📷 de l'énoncé ou de ton brouillon."];
+      if (c.msgs.length) lines.push("", "**Où on en était :**", ...c.msgs.slice(-4).map(m => quote(m)));
+      return { embeds: [new EmbedBuilder().setColor(IA_COLOR).setTitle("💬 " + cut(c.title || "Conversation avec le Prof IA", 240)).setDescription(cut(lines.join("\n"), 4000))
+        .setFooter({ text: "Cette conversation est aussi sur le site, dans 🤖 Prof IA → 📂 Mes conversations." })],
+        components: [new ActionRowBuilder().addComponents(
+          new ButtonBuilder().setLabel("Continuer sur le site").setEmoji("🌐").setStyle(ButtonStyle.Link).setURL(iaUrl(c.id)),
+          new ButtonBuilder().setCustomId("cv:end:" + c.id).setLabel("Terminer").setEmoji("✅").setStyle(ButtonStyle.Secondary))] };
+    };
+    const g = await guild();
+    const base = g && await chan("profia");
+    const member = g && await g.members.fetch(uid).catch(() => null);
+    // droits du bot dans le salon (s'il a été ré-autorisé après la création du salon)
+    if (base && g.members.me.permissions.has(P.CreatePrivateThreads) && !base.permissionsFor(g.members.me).has(P.CreatePrivateThreads))
+      await base.permissionOverwrites.edit(g.members.me.id, { CreatePrivateThreads: true, SendMessagesInThreads: true, ManageThreads: true, ViewChannel: true }, { reason: "Fils privés du Prof IA" }).catch(e => console.warn("Droits du salon Prof IA :", e.message));
+    if (base && member && base.permissionsFor(g.members.me).has([P.CreatePrivateThreads, P.SendMessagesInThreads])) {
+      try {
+        const th = await base.threads.create({ name: cut("💬 " + (c.title || "Conversation") + " · " + (member.displayName || member.user.username), 95), type: ChannelType.PrivateThread, invitable: false, autoArchiveDuration: 10080, reason: "Conversation Prof IA" });
+        await th.members.add(uid);
+        c.thread = th.id; c.dm = false; save();
+        await th.send({ content: `<@${uid}>`, ...intro(), allowedMentions: { users: [uid] } });
+        return { channel: th, url: th.url, fresh: true };
+      } catch (e) { console.warn("Fil privé impossible :", e.message); }
+    }
+    // message privé (un seul fil de discussion par élève : la conversation active)
+    const user = await client.users.fetch(uid);
+    const dm = await user.createDM();
+    await dm.send(intro());
+    (db.dmActive || (db.dmActive = {}))[uid] = c.id;
+    c.thread = dm.id; c.dm = true; save();
+    return { channel: dm, url: `https://discord.com/channels/@me/${dm.id}`, fresh: true };
+  }
+
+  function answerRow(c, idx, { oneShot } = {}) {
+    const row = new ActionRowBuilder();
+    if (tts.CONF.key) row.addComponents(new ButtonBuilder().setCustomId(`tts:${c.id}:${idx}`).setLabel("Écouter").setEmoji("🔊").setStyle(ButtonStyle.Secondary));
+    if (oneShot) row.addComponents(new ButtonBuilder().setCustomId("cv:open:" + c.id).setLabel("Continuer en privé").setEmoji("💬").setStyle(ButtonStyle.Primary));
+    else row.addComponents(new ButtonBuilder().setCustomId("deep:" + c.id).setLabel("Revérifier en profondeur").setEmoji("🧠").setStyle(ButtonStyle.Secondary));
+    row.addComponents(new ButtonBuilder().setLabel("Sur le site").setEmoji("🌐").setStyle(ButtonStyle.Link).setURL(iaUrl(c.id)));
+    return row;
+  }
+  // découpe une réponse en messages de 1 900 caractères maximum, sans casser les blocs de code
+  function splitDiscord(text, max = 1900) {
+    const out = []; let cur = "";
+    for (const block of text.split(/\n{2,}/)) {
+      const add = (cur ? cur + "\n\n" : "") + block;
+      if (add.length <= max) { cur = add; continue; }
+      if (cur) out.push(cur);
+      cur = block;
+      while (cur.length > max) { const cutAt = cur.lastIndexOf("\n", max) > max / 2 ? cur.lastIndexOf("\n", max) : max; out.push(cur.slice(0, cutAt)); cur = cur.slice(cutAt).replace(/^\n/, ""); }
+    }
+    if (cur) out.push(cur);
+    return out.length ? out : ["…"];
+  }
+  async function sendAnswer(channel, c, idx, r, replyTo, opts = {}) {
+    const body = site.richToDiscord(r.text.replace(/```graphe?[\s\S]*?```/gi, `📈 *Graphique tracé : [ouvre-le sur le site](${iaUrl(c.id)})*`));
+    const foot = `\n-# ${r.left === Infinity ? "👑 Questions illimitées" : `${r.left} question${r.left > 1 ? "s" : ""} restante${r.left > 1 ? "s" : ""} aujourd'hui`} · l'IA peut se tromper, vérifie avec le cours`;
+    const parts = splitDiscord((opts.header ? opts.header + "\n" : "") + body);
+    parts[parts.length - 1] += foot;
+    let first = null;
+    for (let k = 0; k < parts.length; k++) {
+      const last = k === parts.length - 1;
+      const payload = { content: parts[k], allowedMentions: { parse: [], repliedUser: false }, components: last ? [answerRow(c, idx, opts)] : [] };
+      if (k === 0 && replyTo) payload.reply = { messageReference: replyTo.id, failIfNotExists: false };
+      const m = await channel.send(payload); if (!first) first = m;
+    }
+    return first;
+  }
+  // Un tour de conversation : la question est ajoutée à la mémoire, l'IA répond, la réponse est enregistrée
+  const locks = new Map();
+  function turn(c, channel, uid, text, images, replyTo, opts = {}) {
+    const prev = locks.get(c.id) || Promise.resolve();
+    const p = prev.then(() => doTurn(c, channel, uid, text, images, replyTo, opts)).catch(e => console.warn("Prof IA (Discord) :", e.message))
+      .finally(() => { if (locks.get(c.id) === p) locks.delete(c.id); });
+    locks.set(c.id, p);
+    return p;
+  }
+  async function doTurn(c, channel, uid, text, images, replyTo, opts) {
+    if (!ai.enabled()) return channel.send({ content: errText({ code: "off" }), reply: replyTo ? { messageReference: replyTo.id, failIfNotExists: false } : undefined, allowedMentions: { repliedUser: false } });
+    const i0 = convs.append(c, "user", text || "Peux-tu m'aider avec cette photo ?", "discord");
+    if (images && images.length) c.msgs[i0].img = images.length;
+    channel.sendTyping().catch(() => {});
+    const typing = setInterval(() => channel.sendTyping().catch(() => {}), 8000);
+    try {
+      const r = await ai.ask(uid, convs.forAI(c, images), { where: "discord", maxTokens: 900, deep: !!opts.deep, extra: opts.extra });
+      const idx = convs.append(c, "assistant", r.text, "discord");
+      await sendAnswer(channel, c, idx, r, replyTo, opts);
+    } catch (e) {
+      convs.dropLastUser(c);
+      if (!["quota", "off", "timeout", "bad"].includes(e.code)) console.warn("Prof IA :", e.message);
+      if (!opts.silentErrors) await channel.send({ content: errText(e), reply: replyTo ? { messageReference: replyTo.id, failIfNotExists: false } : undefined, allowedMentions: { repliedUser: false } }).catch(() => {});
+    } finally { clearInterval(typing); }
+  }
+  // Une question posée sur le site dans une conversation ouverte aussi sur Discord : on la recopie dans le fil
+  async function mirror(c, q, a) {
+    if (!ready || !c.thread) return;
+    const ch = await client.channels.fetch(c.thread).catch(() => null); if (!ch) return;
+    if (c.dm && (db.dmActive || {})[c.uid] !== c.id) return; // en privé, seulement la conversation active
+    const e = new EmbedBuilder().setColor(0x2450c8).setAuthor({ name: "🌐 Depuis le site" })
+      .setDescription(cut(`> ${cut(site.richToDiscord(q), 400).replace(/\n/g, "\n> ")}\n\n${site.richToDiscord(a.replace(/```graphe?[\s\S]*?```/gi, `📈 *[Graphique sur le site](${iaUrl(c.id)})*`))}`, 4000));
+    await ch.send({ embeds: [e], components: [answerRow(c, c.msgs.length - 1)] }).catch(() => {});
+  }
+  function convMenu(uid) {
+    const list = convs.list(uid).slice(0, 25);
+    if (!list.length) return null;
+    const ago = t => { const m = Math.round((Date.now() - t) / 60e3); return m < 60 ? `il y a ${m} min` : m < 1440 ? `il y a ${Math.round(m / 60)} h` : `il y a ${Math.round(m / 1440)} j`; };
+    return new ActionRowBuilder().addComponents(new StringSelectMenuBuilder().setCustomId("cv:pick").setPlaceholder("Choisis une conversation à reprendre")
+      .addOptions(list.map(c => ({ label: cut(c.title, 100), value: c.id, emoji: c.from === "discord" ? "💬" : "🌐", description: cut(`${c.n} message${c.n > 1 ? "s" : ""} · ${ago(c.u)}${c.from === "site" ? " · commencée sur le site" : ""}`, 100) }))));
+  }
+  // Donne le lien de la conversation (et envoie la première question si besoin)
+  async function startConversation(i, c, firstText, firstOpts) {
+    if (!i.deferred && !i.replied) await i.deferReply({ flags: MessageFlags.Ephemeral });
+    try {
+      const o = await openConversation(i.user.id, c);
+      await i.editReply(`✅ ${o.fresh ? "Ta conversation est prête" : "Je t'ai rouvert la conversation"} : ${o.url}${c.dm ? "\n-# (en message privé : je ne peux pas ouvrir de fil privé ici)" : ""}`);
+      if (firstText) turn(c, o.channel, i.user.id, firstText, [], null, firstOpts || {});
+    } catch (e) {
+      console.warn("Conversation :", e.message);
+      await i.editReply(e.code === 50007 ? "😕 Je n'arrive ni à t'ouvrir un fil privé ni à t'écrire en message privé. Active « Messages privés » dans les paramètres de confidentialité du serveur, puis réessaie." : "😕 Impossible d'ouvrir la conversation pour l'instant. Réessaie dans un moment.");
+    }
+  }
+  function exText(ex) {
+    return [`Exercice (${ex.chapterTitle} — ${ex.themeLabel}) :`, ex.tex ? `$${ex.tex}$` : "", ex.ask,
+      ...(ex.qcm ? ex.perm.map((oi, j) => `${"ABCD"[j]}. ${ex.qcm[oi]}`) : []),
+      "", `Réponse attendue : ${site.expected(ex)}`, "Correction :", ...ex.s].filter(x => x !== "").join("\n");
+  }
+  const askRow = id => new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("xia:" + id).setLabel("Je ne comprends pas : demander au Prof IA").setEmoji("🤖").setStyle(ButtonStyle.Primary));
+
+  /* ---------------- contrôles : plan de révision et rappels ---------------- */
+  const dayAdd = (d, n) => { const t = new Date(d + "T12:00:00Z"); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
+  const dayDiff = (a, b) => Math.round((Date.parse(b + "T12:00:00Z") - Date.parse(a + "T12:00:00Z")) / 86400e3);
+  const frDate = d => new Date(d + "T12:00:00Z").toLocaleDateString("fr-FR", { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" });
+  const EX = () => db.exams || (db.exams = {});
+  // Leçons du chapitre réparties sur les jours qui restent (la veille : révision générale)
+  function examPlan(c, days) {
+    const L = site.CH[c].lessons.map((l, k) => ({ n: k + 1, t: l.t }));
+    const slots = Math.max(1, days - (days > 1 ? 1 : 0));
+    const per = Math.ceil(L.length / slots);
+    const plan = [];
+    for (let d = 0; d < slots; d++) { const part = L.slice(d * per, (d + 1) * per); if (part.length) plan.push(part); }
+    return plan;
+  }
+  function planText(c, date) {
+    const days = Math.max(1, dayDiff(today(), date));
+    const plan = examPlan(c, days);
+    const lines = plan.map((part, d) => `**${d === 0 ? "Aujourd'hui" : frDate(dayAdd(today(), d)).replace(/^\w/, x => x.toUpperCase())}** — ${part.map(l => `[${l.n}. ${cut(l.t, 34)}](${siteUrl}/#c-${c}-${l.n})`).join(" · ")}`);
+    if (days > 1) lines.push(`**La veille** — la [fiche du chapitre](${siteUrl}/#c-${c}-fiche), les QCM ratés et un DS blanc.`);
+    return lines;
+  }
+  async function examTick() {
+    const now = parisNow(), d = now.date;
+    for (const [id, x] of Object.entries(EX())) {
+      const left = dayDiff(d, x.date);
+      if (left < 0) { delete EX()[id]; save(); continue; }
+      const key = left === 0 ? "J0" : d;
+      if (x.sent && x.sent[key]) continue;
+      if (left === 0 ? now.hour < 7 : now.hour < 18) continue;
+      (x.sent || (x.sent = {}))[key] = 1; save();
+      const t = site.CH[x.c].title;
+      const e = new EmbedBuilder().setColor(COL[x.c] || 0x2450c8);
+      if (left === 0) e.setTitle(`💪 C'est aujourd'hui : contrôle de ${t} !`).setDescription(`Respire, lis bien chaque question, et rédige comme dans les corrigés. Tu as travaillé, ça va bien se passer.\n\nUn dernier coup d'œil : [la fiche du chapitre](${siteUrl}/#c-${x.c}-fiche).`);
+      else {
+        const plan = examPlan(x.c, left), part = left === 1 ? null : plan[0];
+        e.setTitle(`⏰ Contrôle de ${t} ${left === 1 ? "demain" : `dans ${left} jours`}`)
+          .setDescription([part ? `**Ce soir :** ${part.map(l => `[${l.n}. ${cut(l.t, 48)}](${siteUrl}/#c-${x.c}-${l.n})`).join(" · ")}` : `**Ce soir :** la [fiche du chapitre](${siteUrl}/#c-${x.c}-fiche), puis refais les exercices que tu avais ratés.`,
+            "", "Entraîne-toi avec le bouton ci-dessous, et si tu bloques, demande au Prof IA. 🤖"].join("\n"));
+      }
+      const row = new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setCustomId("xex:" + x.c).setLabel("Un exercice").setEmoji("🎲").setStyle(ButtonStyle.Primary),
+        new ButtonBuilder().setCustomId("cv:new").setLabel("Parler au Prof IA").setEmoji("🤖").setStyle(ButtonStyle.Secondary),
+        new ButtonBuilder().setLabel("Le cours").setEmoji("📚").setStyle(ButtonStyle.Link).setURL(`${siteUrl}/#c-${x.c}`));
+      try { const u = await client.users.fetch(x.uid); await u.send({ embeds: [e], components: left === 0 ? [] : [row] }); }
+      catch (err) { x.dmFail = (x.dmFail || 0) + 1; if (x.dmFail >= 2) delete EX()[id]; save(); }
+    }
+  }
+
+  /* ---------------- présence, logo et profil du bot ---------------- */
+  let presenceK = 0;
+  function presence() {
+    if (!ready) return;
+    const D = db.daily && db.daily.date === today() ? db.daily : null;
+    const st = ai.status();
+    const items = [
+      st.local || st.claude ? "🤖 Prof IA en ligne · mentionne-moi !" : "😴 Prof IA endormi · /exercice pour s'entraîner",
+      D ? `🏆 Défi du jour : ${D.solved.length} résolu${D.solved.length > 1 ? "s" : ""}` : `🏆 Défi du jour à ${DAILY_HOUR} h`,
+      `📚 ${Object.keys(db.users).length} élève${Object.keys(db.users).length > 1 ? "s" : ""} · ${siteUrl.replace(/^https?:\/\//, "")}`,
+      "📅 /controle : rappels avant ton contrôle"
+    ];
+    client.user.setPresence({ activities: [{ type: ActivityType.Custom, name: "statut", state: items[presenceK++ % items.length] }], status: st.local || st.claude ? "online" : "idle" });
+  }
+  const BRAND = path.join(__dirname, "public", "brand");
+  const fileHash = b => crypto.createHash("sha1").update(b).digest("hex").slice(0, 12);
+  async function brand(g) {
+    const B = db.brand || (db.brand = {});
+    const read = f => { try { return fs.readFileSync(path.join(BRAND, f)); } catch (e) { return null; } };
+    const av = read("bot-avatar.png"), bn = read("bot-banner.png"), sv = read("server-icon.png");
+    if (av && B.avatar !== fileHash(av)) { try { await client.user.setAvatar(av); B.avatar = fileHash(av); console.log("✔ Avatar du bot mis à jour."); } catch (e) { console.warn("Avatar :", e.message); } }
+    if (bn && B.banner !== fileHash(bn)) { try { await client.user.setBanner(bn); B.banner = fileHash(bn); } catch (e) { console.warn("Bannière :", e.message); } }
+    const desc = `Le bot de la Masterclass Maths 1re 📚\n🤖 Prof IA : conversations privées, photos, réponses lues à voix haute\n🏆 Défi du jour · 🎲 exercices corrigés · 📅 rappels de contrôle\n${siteUrl}`;
+    const appKey = fileHash(Buffer.concat([av || Buffer.alloc(0), Buffer.from(desc)]));
+    if (B.app !== appKey) {
+      try {
+        const r = await fetch("https://discord.com/api/v10/applications/@me", { method: "PATCH", headers: { Authorization: "Bot " + CFG.botToken, "content-type": "application/json" },
+          body: JSON.stringify({ description: desc, ...(av ? { icon: "data:image/png;base64," + av.toString("base64") } : {}) }) });
+        if (r.ok) B.app = appKey; else console.warn("Profil de l'application :", r.status, (await r.text()).slice(0, 200));
+      } catch (e) { console.warn("Profil de l'application :", e.message); }
+    }
+    if (g && sv && B.guildIcon !== fileHash(sv) && g.members.me.permissions.has(P.ManageGuild)) {
+      try { await g.setIcon(sv, "Logo de la Masterclass"); B.guildIcon = fileHash(sv); console.log("✔ Icône du serveur mise à jour."); } catch (e) { console.warn("Icône du serveur :", e.message); }
+    }
+    save();
+  }
+  // Lecture des messages (fils du Prof IA, forum) : activée pour l'application si besoin, avant la connexion
+  async function decideIntents() {
+    const MC = 1 << 18, MCL = 1 << 19, H = { Authorization: "Bot " + CFG.botToken, "content-type": "application/json" };
+    try {
+      const r = await fetch("https://discord.com/api/v10/applications/@me", { headers: H });
+      const app = r.ok ? await r.json() : null;
+      if (app && (app.flags & (MC | MCL))) contentIntent = true;
+      else if (app) {
+        let p = await fetch("https://discord.com/api/v10/applications/@me", { method: "PATCH", headers: H, body: JSON.stringify({ flags: (app.flags || 0) | MCL }) });
+        if (!p.ok) p = await fetch("https://discord.com/api/v10/applications/@me", { method: "PATCH", headers: H, body: JSON.stringify({ flags: ((app.flags || 0) & ((1 << 13) | (1 << 15) | MCL)) | MCL }) });
+        if (p.ok) { contentIntent = true; console.log("✔ Le Prof IA peut maintenant lire les messages de ses fils (Message Content Intent activé)."); }
+        else console.warn(`⚠ Lecture des messages non activée (${p.status}). Dans le portail Discord → Bot → active « Message Content Intent ». En attendant, il faut mentionner le bot.`);
+      }
+    } catch (e) { console.warn("Intentions :", e.message); }
+    const list = [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.DirectMessages];
+    if (contentIntent) list.push(GatewayIntentBits.MessageContent);
+    client.options.intents = new IntentsBitField(list).freeze();
+  }
 
   /* ---------------- interactions ---------------- */
   client.on(Events.InteractionCreate, async i => {
@@ -490,12 +801,13 @@ module.exports = function makeBot(CFG) {
             let images;
             if (att) { const r = await fetch(att.url); if (!r.ok) throw new Error("photo " + r.status); images = [Buffer.from(await r.arrayBuffer()).toString("base64")]; }
             const r = await ai.ask(i.user.id, [{ role: "user", content: q, images }], { where: "discord", maxTokens: 700, deep: !!i.options.getBoolean("approfondi") });
+            const conv = convs.create(i.user.id, { from: "discord", msgs: [{ role: "user", content: q }, { role: "assistant", content: r.text }] });
             const answer = site.richToDiscord(r.text.replace(/```graphe[\s\S]*?```/g, `📈 *Graphique : ouvre le Prof IA sur ${siteUrl} pour le voir tracé.*`));
             const e = new EmbedBuilder().setColor(0x7c5cff).setAuthor({ name: "Prof IA · " + (i.member && i.member.displayName || i.user.username) + " demande :" })
               .setDescription(cut(`> ${cut(q, 300).replace(/\n/g, "\n> ")}\n\n${answer}`, 4000))
               .setFooter({ text: (r.left === Infinity ? "Questions illimitées" : `Il te reste ${r.left} question(s) aujourd'hui`) + " · l'IA peut se tromper, vérifie avec le cours" });
             if (att) e.setThumbnail(att.url);
-            return i.editReply({ content: sc.hint.trim() || undefined, embeds: [e], components: [siteRow()] });
+            return i.editReply({ content: sc.hint.trim() || undefined, embeds: [e], components: [answerRow(conv, 1, { oneShot: true })] });
           } catch (e) {
             if (e.code === "quota") return i.editReply(`⏳ Tu as utilisé tes ${ai.CONF.daily} questions du jour. Reviens demain, ou relis le cours sur ${siteUrl} !`);
             if (e.code === "off") return i.editReply("😴 Le Prof IA vient de s'endormir (ordinateur éteint). Réessaie plus tard !");
@@ -503,6 +815,34 @@ module.exports = function makeBot(CFG) {
             console.warn("Prof IA :", e.message);
             return i.editReply("😕 Le Prof IA n'a pas pu répondre. Réessaie dans un instant.");
           }
+        }
+        if (n === "conversation") {
+          const q = i.options.getString("question");
+          const c = convs.create(i.user.id, { from: "discord" });
+          return startConversation(i, c, q);
+        }
+        if (n === "controle") {
+          const c = i.options.getString("chapitre"), dans = i.options.getInteger("dans");
+          const mine = Object.entries(EX()).filter(([, x]) => x.uid === i.user.id).sort((a, b) => a[1].date.localeCompare(b[1].date));
+          if (!c) return i.reply({ flags: MessageFlags.Ephemeral, content: mine.length
+            ? "📅 **Tes contrôles :**\n" + mine.map(([, x]) => `• ${EMO[x.c] || "📝"} ${site.CH[x.c].title} — ${frDate(x.date)} (${dayDiff(today(), x.date) === 0 ? "aujourd'hui" : `dans ${dayDiff(today(), x.date)} j`})`).join("\n") + "\n-# Pour annuler : `/controle chapitre:… dans:0`"
+            : "Aucun contrôle enregistré. Exemple : `/controle chapitre:Polynômes du second degré dans:3`" });
+          const old = mine.find(([, x]) => x.c === c);
+          if (dans === 0 || dans === null) {
+            if (dans === 0) { if (old) { delete EX()[old[0]]; save(); } return i.reply({ content: old ? `🗑️ Rappels annulés pour **${site.CH[c].title}**.` : "Il n'y avait pas de rappel pour ce chapitre.", flags: MessageFlags.Ephemeral }); }
+            return i.reply({ content: "Dans combien de jours est ton contrôle ? Exemple : `/controle chapitre:… dans:3`", flags: MessageFlags.Ephemeral });
+          }
+          const date = dayAdd(today(), dans);
+          if (old) delete EX()[old[0]];
+          EX()[crypto.randomBytes(5).toString("hex")] = { uid: i.user.id, c, date, sent: {}, t: Date.now() }; save();
+          const e = new EmbedBuilder().setColor(COL[c] || 0x2450c8).setTitle(`📅 Contrôle de ${site.CH[c].title} — ${frDate(date)}`)
+            .setDescription(cut([`C'est noté ! Voici ton plan de révision${dans === 1 ? " express" : ""} :`, "", ...planText(c, date), "",
+              `🔔 Je t'enverrai un rappel en **message privé** chaque soir à 18 h avec ce qu'il te reste à revoir, et un mot d'encouragement le jour J.`,
+              `🤖 Un blocage ? ${mention("profia") || "le Prof IA"} t'explique tout, en privé.`].join("\n"), 4000));
+          const row = new ActionRowBuilder().addComponents(
+            new ButtonBuilder().setCustomId("xex:" + c).setLabel("Un exercice maintenant").setEmoji("🎲").setStyle(ButtonStyle.Primary),
+            new ButtonBuilder().setLabel("Le cours").setEmoji("📚").setStyle(ButtonStyle.Link).setURL(`${siteUrl}/#c-${c}`));
+          return i.reply({ embeds: [e], components: [row], flags: MessageFlags.Ephemeral });
         }
         if (n === "annonce") {
           if (!ai.isOwner(i.user.id)) return i.reply({ content: "Cette commande est réservée au créateur de la Masterclass.", flags: MessageFlags.Ephemeral });
@@ -528,7 +868,10 @@ module.exports = function makeBot(CFG) {
           "`/profil` — ton niveau, ton XP, ta progression par chapitre.",
           "`/classement` — le top 10 du serveur.",
           "`/site` — le lien du cours et pour lier ton compte.",
-          "`/prof` — pose une question au Prof IA, avec une photo si tu veux (explications pas à pas, jamais la réponse du défi du jour).",
+          "`/prof` — une question rapide au Prof IA, avec une photo si tu veux (jamais la réponse du défi du jour).",
+          "`/conversation` — une **conversation privée** avec le Prof IA : il garde la mémoire, lit tes photos et te répond à voix haute 🔊. Tu la retrouves aussi sur le site.",
+          `\`@${client.user.username}\` — mentionne le bot n'importe où pour une question rapide, ou écris-lui en message privé.`,
+          "`/controle` — un contrôle bientôt ? Plan de révision + rappel chaque soir en message privé.",
           "",
           ...(S().entrainement ? [
             `**Les salons :** défi chaque matin à ${DAILY_HOUR} h dans <#${S().defi}> · exercices dans <#${S().entrainement}> · questions dans <#${S().questions}> · top dans <#${S().classement}>.`,
@@ -537,8 +880,67 @@ module.exports = function makeBot(CFG) {
           "**Rôles :** ils montent tout seuls avec ton XP : " + site.LEVELS.map(l => `${l.emoji} ${l.name}`).join(" → ")
         ].join("\n"))] });
       }
+      if (i.isStringSelectMenu() && i.customId === "cv:pick") {
+        const c = convs.get(i.user.id, i.values[0]);
+        if (!c) return i.update({ content: "Cette conversation n'existe plus.", components: [] });
+        await i.update({ content: "⏳ J'ouvre la conversation…", components: [] });
+        return startConversation(i, c);
+      }
       if (i.isButton()) {
         const [k, id, o] = i.customId.split(":");
+        if (k === "tts") {
+          const c = convs.byId(id), m = c && c.msgs[+o];
+          if (!m) return i.reply({ content: "Cette réponse n'est plus disponible.", flags: MessageFlags.Ephemeral });
+          if (!tts.status().enabled) return i.reply({ content: "🔇 La voix du Prof IA n'est pas disponible pour le moment.", flags: MessageFlags.Ephemeral });
+          await i.deferReply({ flags: MessageFlags.Ephemeral });
+          try {
+            const audio = await tts.speakLong(i.user.id, speakable(m.content), ai.isOwner(i.user.id));
+            return i.editReply({ content: "🔊 La réponse, lue par le Prof IA :", files: [new AttachmentBuilder(audio, { name: "prof-ia.mp3" })] });
+          } catch (e) {
+            return i.editReply(e.code === "quota" ? "🔇 Tu as écouté beaucoup de réponses aujourd'hui : la voix revient demain !" : "🔇 Je n'ai pas réussi à lire la réponse. Réessaie dans un instant.");
+          }
+        }
+        if (k === "deep") {
+          const c = convs.get(i.user.id, id);
+          if (!c) return i.reply({ content: "Seule la personne qui a posé la question peut demander ça.", flags: MessageFlags.Ephemeral });
+          await i.reply({ content: "🧠 Je revérifie tout, étape par étape (ça peut prendre jusqu'à 2 minutes)…", flags: MessageFlags.Ephemeral });
+          const ch = i.channel || await client.channels.fetch(i.channelId).catch(() => null); if (!ch) return;
+          return turn(c, ch, i.user.id, "Peux-tu revérifier ta dernière réponse en profondeur, étape par étape, et corriger s'il y a une erreur ?", [], null, { deep: true });
+        }
+        if (k === "cv") {
+          if (id === "new") return startConversation(i, convs.create(i.user.id, { from: "discord" }));
+          if (id === "list") {
+            const row = convMenu(i.user.id);
+            return i.reply({ content: row ? "📂 **Tes conversations** (celles du site sont là aussi) :" : "Tu n'as pas encore de conversation. Clique sur 💬 **Nouvelle conversation** !", components: row ? [row] : [], flags: MessageFlags.Ephemeral });
+          }
+          if (id === "open") {
+            let c = convs.byId(o);
+            if (!c) return i.reply({ content: "Cette conversation n'existe plus. Lance `/conversation` pour en ouvrir une nouvelle.", flags: MessageFlags.Ephemeral });
+            // la question de quelqu'un d'autre : on t'en fait une copie rien qu'à toi
+            if (c.uid !== i.user.id) c = convs.create(i.user.id, { from: "discord", title: c.title, msgs: c.msgs });
+            return startConversation(i, c);
+          }
+          if (id === "end") {
+            const c = convs.get(i.user.id, o);
+            if (!c) return i.reply({ content: "Seule la personne de la conversation peut la terminer.", flags: MessageFlags.Ephemeral });
+            await i.reply({ content: "👋 Conversation terminée. Tu la retrouves quand tu veux dans 📂 **Mes conversations** (ici ou sur le site)." });
+            if (c.dm) { if ((db.dmActive || {})[i.user.id] === c.id) { delete db.dmActive[i.user.id]; save(); } }
+            else if (i.channel && i.channel.isThread()) await i.channel.setArchived(true).catch(() => {});
+            return;
+          }
+        }
+        if (k === "xia") {
+          const L = getLive(id);
+          if (!L) return i.reply({ content: "⏰ Cet exercice a expiré.", flags: MessageFlags.Ephemeral });
+          if (L.daily) return i.reply({ content: "😉 Pas d'aide du Prof IA sur le défi du jour tant qu'il est en cours !", flags: MessageFlags.Ephemeral });
+          const c = convs.create(i.user.id, { from: "discord", title: cut("Exercice : " + L.ex.themeLabel, 70) });
+          return startConversation(i, c, exText(L.ex) + "\n\nJe ne comprends pas cette correction. Peux-tu m'expliquer pas à pas, en partant de ce que je dois savoir du cours ?");
+        }
+        if (k === "xex") {
+          const r = newExercise(site.CH[id] ? id : null);
+          if (!r) return i.reply({ content: "Impossible de créer un exercice, réessaie.", flags: MessageFlags.Ephemeral });
+          return i.reply({ embeds: [exEmbed(r.ex)], components: exRows(r.id, r.ex), flags: i.guildId ? MessageFlags.Ephemeral : undefined });
+        }
         if (k === "q") return judge(i, id, null, +o);
         if (k === "a") {
           if (!getLive(id)) return i.reply({ content: "⏰ Cet exercice a expiré. Lance `/exercice` !", flags: MessageFlags.Ephemeral });
@@ -549,7 +951,7 @@ module.exports = function makeBot(CFG) {
         if (k === "s") {
           const L = getLive(id); if (!L) return i.reply({ content: "⏰ Cet exercice a expiré.", flags: MessageFlags.Ephemeral });
           if (L.daily) { if (!L.daily.revealed.includes(i.user.id)) { L.daily.revealed.push(i.user.id); save(); } } else L.revealed.add(i.user.id);
-          return i.reply({ content: cut("💡 **Correction**\n\n" + correctionText(L.ex), 2000), flags: MessageFlags.Ephemeral });
+          return i.reply({ content: cut("💡 **Correction**\n\n" + correctionText(L.ex), 2000), components: L.daily ? [] : [askRow(id)], flags: MessageFlags.Ephemeral });
         }
         if (k === "n") {
           const L = getLive(id); const r = newExercise(L ? L.ex.chapter : null, L ? L.ex.theme : null);
@@ -582,6 +984,42 @@ module.exports = function makeBot(CFG) {
 
   client.on(Events.GuildCreate, () => registerCommands().catch(e => console.warn("Commandes :", e.message)));
 
+  // Messages : conversations privées (fils, messages privés) et mentions du bot n'importe où
+  const hinted = new Set();
+  client.on(Events.MessageCreate, async msg => {
+    try {
+      if (!ready || msg.author.bot || msg.system || msg.webhookId) return;
+      const uid = msg.author.id, me = client.user.id;
+      const mentioned = msg.mentions && msg.mentions.users.has(me) && !msg.mentions.everyone;
+      const clean = t => String(t || "").replace(new RegExp(`<@!?${me}>`, "g"), "").trim();
+      if (!msg.guildId) { // message privé : la conversation active de l'élève
+        let c = convs.get(uid, (db.dmActive || {})[uid]);
+        if (!c || !c.dm) { c = convs.create(uid, { from: "discord" }); c.thread = msg.channel.id; c.dm = true; (db.dmActive || (db.dmActive = {}))[uid] = c.id; save(); }
+        const text = clean(msg.content), images = await grabImages(msg);
+        if (!text && !images.length) return;
+        return turn(c, msg.channel, uid, text, images, null);
+      }
+      const c = convs.byThread(msg.channel.id);
+      if (c) { // fil privé d'une conversation
+        if (c.uid !== uid) return;
+        const text = clean(msg.content), images = await grabImages(msg);
+        if (!text && !images.length) {
+          if (!contentIntent && !hinted.has(c.id)) { hinted.add(c.id); msg.reply({ content: `🙈 Je ne peux pas encore lire les messages ici : commence ton message par <@${me}> pour que je le voie.`, allowedMentions: { repliedUser: false } }).catch(() => {}); }
+          return;
+        }
+        return turn(c, msg.channel, uid, text, images, msg);
+      }
+      // premier message d'un post du forum : le coup de pouce de l'IA est déjà prévu (voir ThreadCreate)
+      if (contentIntent && msg.channel.isThread() && msg.channel.id === msg.id && msg.channel.parentId === S().questions) return;
+      if (mentioned) { // question rapide n'importe où sur le serveur
+        const text = clean(msg.content), images = await grabImages(msg);
+        if (!text && !images.length) return msg.reply({ content: `👋 Oui ? Pose-moi ta question juste après la mention, ou ouvre une conversation privée avec \`/conversation\`${mention("profia") ? ` (ou dans ${mention("profia")})` : ""}.`, allowedMentions: { repliedUser: false } });
+        const c2 = convs.create(uid, { from: "discord" });
+        return turn(c2, msg.channel, uid, text, images, msg, { oneShot: true });
+      }
+    } catch (e) { console.warn("Message :", e.message); }
+  });
+
   // Forum d'entraide : réponse automatique à chaque nouvelle question
   client.on(Events.ThreadCreate, async (th, isNew) => {
     try {
@@ -596,9 +1034,19 @@ module.exports = function makeBot(CFG) {
       const row = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("r:" + th.id).setLabel("C'est résolu").setEmoji("✅").setStyle(ButtonStyle.Success));
       for (let k = 0; k < 4; k++) { // le premier message du post doit exister avant qu'on puisse répondre
         await sleep(1500 + k * 1500);
-        try { await th.send({ embeds: [new EmbedBuilder().setColor(0x2450c8).setDescription(cut(lines.join("\n"), 4000))], components: [row] }); return; }
+        try { await th.send({ embeds: [new EmbedBuilder().setColor(0x2450c8).setDescription(cut(lines.join("\n"), 4000))], components: [row] }); break; }
         catch (e) { if (e.code !== 40058 && k > 0) throw e; }
       }
+      // premier coup de pouce du Prof IA (piste et notions utiles, pas la solution complète)
+      if (!contentIntent || !ai.enabled()) return;
+      const starter = await th.fetchStarterMessage().catch(() => null);
+      if (!starter || starter.author.bot) return;
+      const images = await grabImages(starter);
+      const q = [th.name, starter.content].filter(Boolean).join("\n\n").trim();
+      if (!q && !images.length) return;
+      const conv = convs.create(starter.author.id, { from: "discord", title: th.name });
+      await turn(conv, th, starter.author.id, q, images, starter, { oneShot: true, silentErrors: true, header: "🤖 **Premier coup de pouce du Prof IA**",
+        extra: "C'est une question postée dans le forum public d'entraide entre élèves. Donne une première piste claire et les notions de cours utiles, avec une question pour faire avancer l'élève, mais ne fais pas tout l'exercice : les autres élèves vont aussi l'aider." });
     } catch (e) { console.warn("Forum :", e.message); }
   });
 
@@ -616,6 +1064,9 @@ module.exports = function makeBot(CFG) {
         await setupServer(g).catch(e => console.warn("⚠ Structure du serveur :", e.message));
       }
     }
+    brand(await guild()).catch(e => console.warn("Logo :", e.message));
+    presence(); setInterval(() => { try { presence(); } catch (e) { /* ignore */ } }, 45e3).unref();
+    setInterval(() => examTick().catch(e => console.warn("Rappels de contrôle :", e.message)), 60e3).unref();
     setInterval(() => dailyTick().catch(e => console.warn("Défi du jour :", e.message)), 60e3).unref();
     setInterval(() => refreshLeaderboard().catch(() => {}), 15 * 60e3).unref();
     setInterval(() => backupNow().catch(() => {}), 60e3).unref();
@@ -638,8 +1089,19 @@ module.exports = function makeBot(CFG) {
     await post("progression", `⬆️ <@${uid}> passe au niveau **${p.level.emoji} ${p.level.name}** avec **${p.total} XP** ! Bravo 👏`);
     refreshLeaderboardSoon();
   }
-  async function start() { if (!CFG.botToken) return; await client.login(CFG.botToken); }
-  const info = () => ({ ready, name: ready ? client.user.username : null, inGuild: ready && CFG.guildId ? client.guilds.cache.has(CFG.guildId) : null });
+  async function start() {
+    if (!CFG.botToken) return;
+    await decideIntents();
+    try { await client.login(CFG.botToken); }
+    catch (e) {
+      if (!contentIntent || !/disallowed intents/i.test(e.message)) throw e;
+      console.warn("⚠ Discord refuse la lecture des messages : le bot démarre sans (il faudra le mentionner).");
+      contentIntent = false; await client.destroy().catch(() => {});
+      client.options.intents = new IntentsBitField([GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.DirectMessages]).freeze();
+      await client.login(CFG.botToken);
+    }
+  }
+  const info = () => ({ ready, name: ready ? client.user.username : null, inGuild: ready && CFG.guildId ? client.guilds.cache.has(CFG.guildId) : null, profia: S().profia || null, guild: CFG.guildId || null });
 
-  return { start, onLinked, onLevelUp, syncRoles, info, addBotUrl, client };
+  return { start, onLinked, onLevelUp, syncRoles, info, addBotUrl, client, openConversation, mirror };
 };

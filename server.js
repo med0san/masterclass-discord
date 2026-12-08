@@ -185,6 +185,15 @@ app.post("/api/ai-worker/result", (req, res) => {
   res.json({ ok: ai.workerResult(String(req.query.id || ""), raw) });
 });
 
+/* page de cours personnelle, visible seulement par le propriétaire du site */
+app.get("/moi/second-degre", (req, res) => {
+  const cu = currentUser(req);
+  if (!cu) return res.redirect("/auth/login");
+  if (!ai.isOwner(cu.uid)) return res.status(404).send("Page introuvable");
+  res.setHeader("Cache-Control", "private, no-store");
+  res.sendFile(path.join(__dirname, "perso", "second-degre.html"));
+});
+
 app.get("/api/me", (req, res) => {
   const cu = currentUser(req); if (!cu) return res.json({ user: null });
   req.uid = cu.uid;

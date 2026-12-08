@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mon cours — Polynômes du second degré</title><meta name="robots" content="noindex">
+<link rel="stylesheet" href="/vendor/katex/katex.min.css">
+<script defer src="/vendor/katex/katex.min.js"></script><script defer src="/vendor/katex/auto-render.min.js"></script>
+<script>document.addEventListener("DOMContentLoaded",function(){renderMathInElement(document.body,{delimiters:[{left:"$$",right:"$$",display:true},{left:"$",right:"$",display:false}],throwOnError:false})});</script>
+<style>
+:root{--ink:#16213a;--mut:#5b6478;--line:#dfe3ec;--paper:#fff;--bg:#f5f6fa;--blue:#2450c8;--red:#be123c;--green:#0b8a5f}
+*{box-sizing:border-box}body{margin:0;font:17px/1.6 system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+main{max-width:760px;margin:0 auto;padding:18px 16px 60px}
+a.back{display:inline-block;margin-bottom:10px;color:var(--blue);text-decoration:none;font-weight:600}
+h1{font-size:28px;line-height:1.2;margin:4px 0 6px}h2{font-size:21px;margin:0 0 10px;color:var(--blue)}h3{font-size:17px;margin:16px 0 6px}
+.sub{color:var(--mut);margin:0 0 18px}
+.card{background:var(--paper);border:1px solid var(--line);border-radius:16px;padding:18px;margin:0 0 16px}
+.key{border:2px solid var(--red);border-radius:12px;padding:10px 14px;margin:10px 0;background:#fff5f7}
+.ex{border-left:4px solid var(--green);background:#f1faf6;border-radius:0 10px 10px 0;padding:10px 14px;margin:10px 0}
+.warn{border-left:4px solid #d97706;background:#fff8eb;border-radius:0 10px 10px 0;padding:10px 14px;margin:10px 0}
+table.t{border-collapse:collapse;margin:8px 0;font-size:15px}table.t td{border:1px solid #9aa3b5;padding:6px 10px;text-align:center}table.t td:first-child{font-weight:700;background:#f3f5fa}
+details{border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:10px 0;background:#fafbfd}summary{cursor:pointer;font-weight:700;color:var(--blue)}
+ol li,ul li{margin:4px 0}.small{color:var(--mut);font-size:14px}
+</style></head><body><main>
+<a class="back" href="/">← Retour au site</a>
+<h1>Mon cours : polynômes du second degré</h1>
+<p class="sub">Uniquement ce qu'il y a dans ton cahier, remis au propre, avec des exercices dans le même périmètre. Page visible seulement sur ton compte.</p>
+
+<section class="card"><h2>I. Fonction polynôme de degré 2</h2>
+<p><b>Définition.</b> Une fonction $f$ définie sur $\mathbb R$ est une fonction polynôme du second degré s'il existe trois réels $a$, $b$, $c$ avec $a\neq0$ tels que, pour tout $x\in\mathbb R$ :</p>
+<div class="key">$$f(x)=ax^2+bx+c$$</div>
+<div class="ex"><b>Exemples.</b><ul>
+<li>$f(x)=2x^2+0{,}3x-12$ : oui, avec $a=2$, $b=0{,}3$, $c=-12$.</li>
+<li>$g(x)=-6x^2+3-\sqrt x$ : non, à cause de $\sqrt x$.</li>
+<li>$h(x)=-x^2+4$ : oui, avec $a=-1$, $b=0$, $c=4$.</li></ul></div></section>
+
+<section class="card"><h2>II. Forme canonique</h2>
+<p>Pour $f(x)=ax^2+bx+c$, il existe deux réels $\alpha$ et $\beta$ tels que :</p>
+<div class="key">$$f(x)=a(x-\alpha)^2+\beta\qquad\text{avec}\qquad \alpha=-\frac{b}{2a}\quad\text{et}\quad\beta=f(\alpha)=\frac{-b^2+4ac}{4a}$$</div>
+<p class="small">La démonstration : on factorise par $a$, on fait apparaître $\left(x+\frac{b}{2a}\right)^2$ puis on retire $\left(\frac{b}{2a}\right)^2$. Le plus simple au contrôle : calcule $\alpha=-\frac{b}{2a}$, puis $\beta=f(\alpha)$.</p>
+<div class="ex"><b>Exemple.</b> $f(x)=5x^2+20x+26$.<br>$\alpha=-\dfrac{20}{2\times5}=-2$ et $\beta=f(-2)=20-40+26=6$.<br>Donc $f(x)=5(x+2)^2+6$.</div>
+<div class="warn">⚠️ Dans ton cahier il est écrit $5(x-2)^2+6$ : c'est faux. Comme $\alpha=-2$, on a $x-\alpha=x-(-2)=x+2$.</div></section>
+
+<section class="card"><h2>III. Représentation graphique et variations</h2>
+<p>La courbe de $f$ est une <b>parabole</b> de sommet $S(\alpha\,;\beta)$.</p>
+<ul><li>Si $a>0$ : la parabole est « ouverte vers le haut », le sommet est le point le plus bas : <b>minimum</b> $\beta$.</li>
+<li>Si $a<0$ : elle est « ouverte vers le bas », le sommet est le point le plus haut : <b>maximum</b> $\beta$.</li>
+<li>Le $c$ de la forme développée est l'<b>ordonnée du point d'abscisse 0</b> : c'est là que la parabole coupe l'axe des ordonnées ($f(0)=c$).</li></ul>
+<h3>Si $a>0$</h3>
+<table class="t"><tr><td>$x$</td><td>$-\infty$</td><td>$\alpha$</td><td>$+\infty$</td></tr><tr><td>$f$</td><td>↘</td><td>$\beta$ (min)</td><td>↗</td></tr></table>
+<h3>Si $a<0$</h3>
+<table class="t"><tr><td>$x$</td><td>$-\infty$</td><td>$\alpha$</td><td>$+\infty$</td></tr><tr><td>$f$</td><td>↗</td><td>$\beta$ (max)</td><td>↘</td></tr></table>
+<p class="small">Et on a bien $f(\alpha)=a(\alpha-\alpha)^2+\beta=a\times0^2+\beta=\beta$.</p></section>
+
+<section class="card"><h2>IV. Racines d'un polynôme du second degré</h2>
+<p><b>Définitions.</b> Une équation du second degré est de la forme $ax^2+bx+c=0$ avec $a\neq0$. Ses solutions sont les <b>racines</b> du polynôme.</p>
+<h3>A. Existence des racines : le discriminant</h3>
+<div class="key">$$\Delta=b^2-4ac$$</div>
+<div class="ex"><b>Exemple.</b> $2x^2-3x-1$ : $\Delta=(-3)^2-4\times2\times(-1)=9+8=17$.</div>
+<ul><li>Si $\Delta<0$ : <b>pas de racine réelle</b> (la parabole ne coupe pas l'axe des abscisses).</li>
+<li>Si $\Delta=0$ : <b>une seule racine</b> (la parabole touche l'axe en son sommet).</li>
+<li>Si $\Delta>0$ : <b>deux racines réelles distinctes</b> (la parabole coupe l'axe deux fois).</li></ul>
+<h3>B. Calcul des racines</h3>
+<div class="key">Si $\Delta=0$ : $x_0=-\dfrac{b}{2a}$.<br>Si $\Delta>0$ : $x_1=\dfrac{-b-\sqrt\Delta}{2a}$ et $x_2=\dfrac{-b+\sqrt\Delta}{2a}$.</div>
+<div class="ex"><b>Exemple : résoudre $3x^2+12x-15=0$.</b><ol>
+<li>On calcule le discriminant : $a=3$, $b=12$, $c=-15$, donc $\Delta=12^2-4\times3\times(-15)=144+180=324$.</li>
+<li>On regarde le signe : $\Delta=324>0$, il y a deux solutions réelles.</li>
+<li>On calcule : $x_1=\dfrac{-12-\sqrt{324}}{2\times3}=\dfrac{-12-18}{6}=-5$ et $x_2=\dfrac{-12+18}{6}=1$.</li>
+<li>On conclut : $S=\{-5\,;1\}$.</li></ol></div>
+<h3>C. Forme factorisée</h3>
+<div class="key">Si $\Delta>0$ : $f(x)=a(x-x_1)(x-x_2)$.<br>Si $\Delta=0$ : $f(x)=a(x-x_0)^2$.<br>Si $\Delta<0$ : pas de forme factorisée dans $\mathbb R$.</div>
+<div class="ex"><b>Exemple.</b> $f(x)=3x^2+12x-15$ a pour racines $-5$ et $1$, donc $f(x)=3\big(x-(-5)\big)(x-1)=3(x+5)(x-1)$.</div></section>
+
+<section class="card"><h2>V. Tableau de signe</h2>
+<p>Pour $f(x)=ax^2+bx+c$ :</p>
+<h3>Si $\Delta<0$ : $f(x)$ est toujours du signe de $a$</h3>
+<table class="t"><tr><td>$x$</td><td>$-\infty$</td><td></td><td>$+\infty$</td></tr><tr><td>$f(x)$</td><td colspan="3">signe de $a$</td></tr></table>
+<h3>Si $\Delta=0$</h3>
+<table class="t"><tr><td>$x$</td><td>$-\infty$</td><td>$x_0$</td><td>$+\infty$</td></tr><tr><td>$f(x)$</td><td>signe de $a$</td><td>$0$</td><td>signe de $a$</td></tr></table>
+<h3>Si $\Delta>0$ : signe de $a$ à l'extérieur des racines, de $-a$ entre</h3>
+<table class="t"><tr><td>$x$</td><td>$-\infty$</td><td>$x_1$</td><td></td><td>$x_2$</td><td>$+\infty$</td></tr><tr><td>$f(x)$</td><td>signe de $a$</td><td>$0$</td><td>signe de $-a$</td><td>$0$</td><td>signe de $a$</td></tr></table>
+<div class="ex"><b>Exemple.</b> $f(x)=3x^2+12x-15$, racines $-5$ et $1$, et $a=3>0$ :
+<table class="t"><tr><td>$x$</td><td>$-\infty$</td><td>$-5$</td><td></td><td>$1$</td><td>$+\infty$</td></tr><tr><td>$f(x)$</td><td>$+$</td><td>$0$</td><td>$-$</td><td>$0$</td><td>$+$</td></tr></table></div></section>
+
+<section class="card"><h2>Entraînement (que des choses de ton cours)</h2>
+<p class="small">Cherche sur une feuille, puis ouvre la correction.</p>
+<details><summary>1. Forme canonique de $f(x)=2x^2-8x+3$, et son sommet.</summary>
+<p>$\alpha=-\dfrac{-8}{2\times2}=2$, $\beta=f(2)=8-16+3=-5$. Donc $f(x)=2(x-2)^2-5$. Sommet $S(2\,;-5)$ ; $a=2>0$ donc c'est un minimum.</p></details>
+<details><summary>2. Tableau de variation de $g(x)=-x^2+6x-5$.</summary>
+<p>$\alpha=-\dfrac{6}{2\times(-1)}=3$, $\beta=g(3)=-9+18-5=4$. Comme $a=-1<0$ : $g$ est croissante sur $]-\infty\,;3]$, décroissante sur $[3\,;+\infty[$, avec un maximum $4$ atteint en $x=3$.</p></details>
+<details><summary>3. Résoudre $x^2-5x+6=0$.</summary>
+<p>$\Delta=(-5)^2-4\times1\times6=1>0$. $x_1=\dfrac{5-1}{2}=2$ et $x_2=\dfrac{5+1}{2}=3$. $S=\{2\,;3\}$.</p></details>
+<details><summary>4. Résoudre $4x^2-4x+1=0$.</summary>
+<p>$\Delta=16-16=0$ : une seule solution $x_0=-\dfrac{-4}{2\times4}=\dfrac12$. $S=\left\{\dfrac12\right\}$.</p></details>
+<details><summary>5. Résoudre $2x^2+x+3=0$.</summary>
+<p>$\Delta=1-24=-23<0$ : pas de solution réelle. $S=\varnothing$.</p></details>
+<details><summary>6. Factoriser $2x^2+2x-12$.</summary>
+<p>$\Delta=4+96=100$. $x_1=\dfrac{-2-10}{4}=-3$, $x_2=\dfrac{-2+10}{4}=2$. Donc $2x^2+2x-12=2(x+3)(x-2)$.</p></details>
+<details><summary>7. Tableau de signe de $h(x)=-x^2+x+6$.</summary>
+<p>$\Delta=1+24=25$. $x_1=\dfrac{-1-5}{-2}=3$, $x_2=\dfrac{-1+5}{-2}=-2$ (on range : $-2$ puis $3$). $a=-1<0$ :</p>
+<table class="t"><tr><td>$x$</td><td>$-\infty$</td><td>$-2$</td><td></td><td>$3$</td><td>$+\infty$</td></tr><tr><td>$h(x)$</td><td>$-$</td><td>$0$</td><td>$+$</td><td>$0$</td><td>$-$</td></tr></table></details>
+<details><summary>8. Une parabole a pour sommet $S(1\,;-4)$ et coupe l'axe des ordonnées en $-2$. Trouve $f$.</summary>
+<p>$f(x)=a(x-1)^2-4$ et $f(0)=c=-2$ : $a\times1-4=-2$ donc $a=2$. $f(x)=2(x-1)^2-4=2x^2-4x-2$.</p></details>
+<details><summary>9. Avec le tableau de signe, résoudre $x^2-5x+6\leq0$.</summary>
+<p>Racines $2$ et $3$ (exercice 3), $a=1>0$ : $f$ est négative entre les racines. $S=[2\,;3]$.</p></details>
+<details><summary>10. Sans calcul : $f(x)=-3(x+1)^2+7$. Sommet ? Maximum ou minimum ? Combien de racines ?</summary>
+<p>$\alpha=-1$, $\beta=7$ : $S(-1\,;7)$. $a=-3<0$ : maximum $7$. Le sommet est au-dessus de l'axe et la parabole descend des deux côtés : elle coupe l'axe deux fois, donc 2 racines.</p></details>
+</section>
+
+<section class="card"><h2>La méthode en 4 étapes (pour chaque équation)</h2>
+<ol><li>Je repère $a$, $b$, $c$ et je calcule $\Delta=b^2-4ac$.</li><li>Je regarde le signe de $\Delta$.</li><li>Je calcule la ou les racines avec les formules.</li><li>Je conclus : $S=\{\dots\}$.</li></ol></section>
+</main></body></html>

@@ -89,7 +89,7 @@
     let box = $("#acct"); if (!box) { box = document.createElement("div"); box.id = "acct"; box.className = "acct"; $(".hd").appendChild(box); }
     if (!ME) { box.innerHTML = `<a class="dbtn" href="/auth/login">${DISCORD}<span class="t">Se connecter</span></a>`; return; }
     box.innerHTML = `<button class="chip" id="chip" aria-haspopup="true" aria-expanded="false"><img src="${esc(ME.user.avatar)}" alt=""><span>${esc(ME.user.name)}${ME.user.owner ? " 👑" : ""}<small>${ME.level.emoji} ${esc(ME.level.name)} · ${ME.total} XP</small></span></button>
-      <div class="menu" id="amenu" hidden><a href="#compte">👤 Mon profil</a><a href="#classement">🏆 Classement</a>${CONF.invite ? `<a href="${esc(CONF.invite)}" target="_blank" rel="noopener">💬 Serveur Discord</a>` : ""}<button id="alog">🚪 Se déconnecter</button><div class="sync" id="async">${syncText()}</div></div>`;
+      <div class="menu" id="amenu" hidden><a href="#compte">👤 Mon profil</a>${ME.user.owner ? '<a href="/moi/second-degre">📘 Mon cours : second degré</a>' : ""}<a href="#classement">🏆 Classement</a>${CONF.invite ? `<a href="${esc(CONF.invite)}" target="_blank" rel="noopener">💬 Serveur Discord</a>` : ""}<button id="alog">🚪 Se déconnecter</button><div class="sync" id="async">${syncText()}</div></div>`;
     const chip = $("#chip"), menu = $("#amenu");
     chip.onclick = e => { e.stopPropagation(); menu.hidden = !menu.hidden; chip.setAttribute("aria-expanded", String(!menu.hidden)); };
     menu.onclick = e => { if (e.target.closest("a")) menu.hidden = true; };

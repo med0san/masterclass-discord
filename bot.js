@@ -1,5 +1,5 @@
 /* Masterclass 1re — bot Discord.
-   Commandes : /exercice, /page, /defi, /profil, /classement, /site, /aide, /prof, /conversation, /controle, /setup (admin)
+   Commandes : /exercice, /page, /notifs, /defi, /profil, /classement, /site, /aide, /prof, /conversation, /controle, /setup (admin)
    + Prof IA : conversations privées (fils ou messages privés) partagées avec le site, réponses lues à voix haute,
      réponse quand on le mentionne, premier coup de pouce dans le forum d'entraide
    + rôles automatiques (élève lié, niveaux), structure du serveur (salons, forum d'entraide),
@@ -80,7 +80,9 @@ module.exports = function makeBot(CFG) {
     new SlashCommandBuilder().setName("annonce").setDescription("(Créateur) Publie une annonce dans le salon des annonces")
       .addStringOption(o => o.setName("message").setDescription("Le texte de l'annonce (\\n pour aller à la ligne)").setRequired(true).setMaxLength(3500))
       .addStringOption(o => o.setName("titre").setDescription("Titre (facultatif)").setMaxLength(200))
-      .addBooleanOption(o => o.setName("ping").setDescription("Mentionner @everyone ?")).setDMPermission(false),
+      .addBooleanOption(o => o.setName("ping").setDescription("Mentionner @everyone ?"))
+      .addBooleanOption(o => o.setName("mp").setDescription("L'envoyer aussi en message privé aux membres abonnés aux annonces")).setDMPermission(false),
+    new SlashCommandBuilder().setName("notifs").setDescription("Recevoir (ou ne plus recevoir) les annonces de la Masterclass en message privé"),
     new SlashCommandBuilder().setName("setup").setDescription("(Admin) Crée ou complète les salons de la Masterclass et republie les messages du bot")
       .setDefaultMemberPermissions(PermissionFlagsBits.Administrator).setDMPermission(false)
   ].map(c => c.toJSON());
@@ -202,6 +204,14 @@ module.exports = function makeBot(CFG) {
     return ch.send({ allowedMentions: { users: [] }, ...(typeof payload === "string" ? { content: payload } : payload) });
   }
   const mention = key => S()[key] ? `<#${S()[key]}>` : null;
+  /* Annonces en message privé : seulement pour les membres qui l'ont demandé (sinon Discord considère ça comme du spam) */
+  function toggleOptIn(uid) {
+    const m = db.dmOptIn || (db.dmOptIn = {});
+    if (m[uid]) delete m[uid]; else m[uid] = Date.now();
+    save(); return !!m[uid];
+  }
+  const optinRow = () => new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId("optin").setLabel("Recevoir les annonces en MP").setEmoji("🔔").setStyle(ButtonStyle.Secondary));
 
   /* ---------------- sauvegarde de la base dans un salon privé (chiffrée) ---------------- */
   // L'hébergeur efface les fichiers à chaque redéploiement : la base est donc aussi gardée sur Discord.
@@ -863,13 +873,30 @@ module.exports = function makeBot(CFG) {
             new ButtonBuilder().setLabel("Le cours").setEmoji("📚").setStyle(ButtonStyle.Link).setURL(`${siteUrl}/#c-${c}`));
           return i.reply({ embeds: [e], components: [row], flags: MessageFlags.Ephemeral });
         }
+        if (n === "notifs") {
+          const on = toggleOptIn(i.user.id);
+          return i.reply({ content: on ? "🔔 C'est noté : tu recevras les annonces de la Masterclass en message privé. Refais `/notifs` pour arrêter." : "🔕 Tu ne recevras plus les annonces en message privé.", flags: MessageFlags.Ephemeral });
+        }
         if (n === "annonce") {
           if (!ai.isOwner(i.user.id)) return i.reply({ content: "Cette commande est réservée au créateur de la Masterclass.", flags: MessageFlags.Ephemeral });
           const text = i.options.getString("message", true).replace(/\\n/g, "\n"), title = i.options.getString("titre"), ping = i.options.getBoolean("ping");
           const e = new EmbedBuilder().setColor(0x2450c8).setDescription(text).setTimestamp().setFooter({ text: "Annonce de la Masterclass Maths 1re" });
           if (title) e.setTitle("📢 " + title);
-          const m = await post("annonces", { content: ping ? "@everyone" : undefined, embeds: [e], allowedMentions: { parse: ping ? ["everyone"] : [] } });
-          return i.reply({ content: m ? `✅ Annonce publiée${mention("annonces") ? " dans " + mention("annonces") : ""}.` : "⚠️ Impossible de publier (salon introuvable).", flags: MessageFlags.Ephemeral });
+          const m = await post("annonces", { content: ping ? "@everyone" : undefined, embeds: [e], components: [optinRow()], allowedMentions: { parse: ping ? ["everyone"] : [] } });
+          const subs = Object.keys(db.dmOptIn || {});
+          const dm = i.options.getBoolean("mp");
+          await i.reply({ content: (m ? `✅ Annonce publiée${mention("annonces") ? " dans " + mention("annonces") : ""}.` : "⚠️ Impossible de publier (salon introuvable).")
+            + (dm ? `\n📨 Envoi en message privé à **${subs.length}** abonné(s)…` : `\n-# ${subs.length} membre(s) sont abonnés aux annonces en MP (option \`mp\`).`), flags: MessageFlags.Ephemeral });
+          if (dm && subs.length) {
+            let ok = 0, ko = 0;
+            const de = EmbedBuilder.from(e).setFooter({ text: "Annonce de la Masterclass Maths 1re · /notifs pour ne plus les recevoir en MP" });
+            for (const uid of subs) {
+              try { const u = await client.users.fetch(uid); await u.send({ embeds: [de] }); ok++; } catch (x) { ko++; }
+              await new Promise(r => setTimeout(r, 1500)); // doucement : Discord sanctionne les envois en rafale
+            }
+            await i.followUp({ content: `📨 Messages privés : **${ok}** envoyé(s)` + (ko ? `, ${ko} impossible(s) (MP fermés)` : "") + ".", flags: MessageFlags.Ephemeral }).catch(() => {});
+          }
+          return;
         }
         if (n === "setup") {
           await i.deferReply({ flags: MessageFlags.Ephemeral });
@@ -884,6 +911,7 @@ module.exports = function makeBot(CFG) {
         if (n === "aide") return i.reply({ flags: MessageFlags.Ephemeral, embeds: [new EmbedBuilder().setColor(0x2450c8).setTitle("🤖 Comment ça marche").setDescription([
           "`/exercice` — un exercice corrigé, nouveau à chaque fois (choisis un chapitre et un thème si tu veux).",
           "`/page` — une fiche d'exercices corrigés sur le thème de ton choix (ou demande-le au Prof IA : il te la crée).",
+          "`/notifs` — reçois les annonces de la Masterclass en message privé (ou arrête).",
           "`/defi` — le défi du jour, le même pour tout le monde : +40 XP, et bonus pour les 3 premiers.",
           "`/profil` — ton niveau, ton XP, ta progression par chapitre.",
           "`/classement` — le top 10 du serveur.",
@@ -908,6 +936,10 @@ module.exports = function makeBot(CFG) {
       }
       if (i.isButton()) {
         const [k, id, o] = i.customId.split(":");
+        if (k === "optin") {
+          const on = toggleOptIn(i.user.id);
+          return i.reply({ content: on ? "🔔 Abonné ! Tu recevras les prochaines annonces en message privé. Reclique pour te désabonner." : "🔕 Désabonné des annonces en message privé.", flags: MessageFlags.Ephemeral });
+        }
         if (k === "tts") {
           const c = convs.byId(id), m = c && c.msgs[+o];
           if (!m) return i.reply({ content: "Cette réponse n'est plus disponible.", flags: MessageFlags.Ephemeral });

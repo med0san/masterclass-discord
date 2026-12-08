@@ -117,6 +117,7 @@
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   const canSpeak = "speechSynthesis" in window;
   let rec = null, listening = false, talk = false; // talk = mode conversation
+  let deep = false; // réflexion approfondie (modèle plus lent, plus fiable)
   function speakable(t) {
     return String(t).replace(/```[\s\S]*?```/g, " (voir le graphique) ").replace(/\$\$?([^$]+)\$\$?/g, (a, m) => " " + m
       .replace(/\\mathbb\{R\}/g, " l'ensemble des réels ").replace(/\\(left|right|mathrm|text|displaystyle)/g, " ").replace(/\\d?frac\{([^{}]*)\}\{([^{}]*)\}/g, "$1 sur $2").replace(/\\sqrt\{([^{}]*)\}/g, "racine de $1")
@@ -201,7 +202,8 @@
         <textarea id="dk-q" rows="2" maxlength="2500" placeholder="Ta question… (ou une photo de l'exercice)"></textarea>
         <button class="btn" type="submit" aria-label="Envoyer">➤</button>
       </form>
-      <div class="dk-row">${SR && canSpeak ? `<button type="button" class="dk-talk" id="dk-talk" aria-pressed="false">🗣️ Conversation orale</button>` : ""}<span class="dk-note">L'IA peut se tromper : vérifie avec le cours. Jamais la réponse du défi du jour.</span></div>`;
+      <div class="dk-row"><button type="button" class="dk-talk" id="dk-deep" aria-pressed="false" title="Pour les exercices difficiles : le prof prend plus de temps (jusqu'à 2 min) pour vérifier son raisonnement">🧠 Réflexion approfondie</button>${SR && canSpeak ? `<button type="button" class="dk-talk" id="dk-talk" aria-pressed="false">🗣️ Conversation orale</button>` : ""}</div>
+      <div class="dk-row"><span class="dk-note">L'IA peut se tromper : vérifie avec le cours. Jamais la réponse du défi du jour.</span></div>`;
     if (!chat.length) bubble("bot", md(`Salut ${me.user.name} ! Je suis ton prof de maths. Pose-moi une question, envoie une **photo** de ton exercice 📷, ou parle-moi 🎤. Je peux aussi **tracer des courbes** : demande-moi par exemple « trace $x^2-4x+3$ ».`));
     else chat.forEach(m => bubble(m.role === "user" ? "me" : "bot", md(m.content), m.images));
     quick(); thumbs(); statusLine(); refreshStatus();
@@ -213,6 +215,8 @@
     document.getElementById("dk-file").addEventListener("change", e => { for (const file of e.target.files) addPhoto(file); e.target.value = ""; });
     document.getElementById("dk-att").addEventListener("click", e => { const b = e.target.closest("[data-rm]"); if (b) { pending.splice(+b.dataset.rm, 1); thumbs(); } });
     const mic = document.getElementById("dk-mic"); if (mic) mic.addEventListener("click", () => { if (listening && rec) rec.stop(); else listen(); });
+    const dp = document.getElementById("dk-deep");
+    dp.addEventListener("click", () => { deep = !deep; dp.classList.toggle("on", deep); dp.setAttribute("aria-pressed", deep); dp.textContent = deep ? "🧠 Réflexion approfondie : activée" : "🧠 Réflexion approfondie"; });
     const tk = document.getElementById("dk-talk"); if (tk) tk.addEventListener("click", () => { talk = !talk; micUI(); if (talk) listen(); else { if (rec) rec.abort(); if (canSpeak) speechSynthesis.cancel(); } });
     const log = document.getElementById("dk-log");
     log.addEventListener("dragover", e => e.preventDefault());
@@ -240,7 +244,7 @@
     const fail = msg => { wait.remove(); chat.pop(); bubble("bot err", md(msg)); };
     const ERR = { quota: "Tu as utilisé tes questions du jour. Reviens demain, ou continue avec les leçons et l'entraînement !", off: "😴 Le Prof IA dort : l'ordinateur qui le fait tourner est éteint. Réessaie plus tard !", timeout: "⌛ J'ai mis trop de temps à répondre (beaucoup de questions en même temps ?). Réessaie dans un instant.", "non connecté": "Ta session a expiré : reconnecte-toi.", bad: "Message refusé (trop long ou photo trop lourde)." };
     try {
-      const r = await fetch("/api/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ messages: chat.map(m => ({ role: m.role, content: m.content, images: m.images })), context: context().text }) });
+      const r = await fetch("/api/ai", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ async: true, deep, messages: chat.map(m => ({ role: m.role, content: m.content, images: m.images })), context: context().text }) });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) { fail(ERR[d.error] || "Je n'ai pas pu répondre. Réessaie dans un instant."); if (d.error === "off") refreshStatus(); busy = false; return; }
       for (let k = 0; k < 400; k++) { // jusqu'à ~5 minutes
@@ -248,7 +252,7 @@
         const j = await fetch("/api/ai/job/" + d.job).then(x => x.json()).catch(() => null);
         if (!j) continue;
         const wt = wait.querySelector(".dk-wt");
-        if (wt) wt.textContent = j.queue > 0 ? `${j.queue} question${j.queue > 1 ? "s" : ""} avant la tienne…` : j.waited > 20 ? `Le prof réfléchit… (${j.waited} s)` : "Le prof réfléchit…";
+        if (wt) wt.textContent = (deep ? "Réflexion approfondie" : "Le prof réfléchit") + (j.waited > 8 ? ` (${j.waited} s)` : "") + "…";
         if (j.status === "done") {
           wait.remove(); chat.push({ role: "assistant", content: j.text }); bubble("bot", md(j.text)); quick();
           if (status) { status.left = j.left; statusLine(); }

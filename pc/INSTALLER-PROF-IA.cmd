@@ -24,14 +24,18 @@ curl.exe -s -o nul http://127.0.0.1:11434/api/version
 if errorlevel 1 start "" /min "%OLLAMA_EXE%" serve
 timeout /t 6 /nobreak >nul
 echo.
-echo  [3/4] Telechargement du modele qwen3-vl:4b (3,3 Go, quelques minutes)...
+echo  [3/4] Telechargement des modeles (2 x 3,3 Go, quelques minutes)...
+echo        - qwen3-vl:4b-instruct : reponses rapides
+"%OLLAMA_EXE%" pull qwen3-vl:4b-instruct
+if errorlevel 1 goto fail
+echo        - qwen3-vl:4b : reflexion approfondie
 "%OLLAMA_EXE%" pull qwen3-vl:4b
 if errorlevel 1 goto fail
 echo.
 echo  [4/4] Demarrage automatique du Prof IA avec Windows...
 set "STARTUP=%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup"
 > "%STARTUP%\Prof IA Masterclass.vbs" echo CreateObject("WScript.Shell").Run "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File ""%~dp0prof-ia-worker.ps1""", 0, False
-start "" wscript.exe "%STARTUP%\Prof IA Masterclass.vbs"
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0redemarrer.ps1"
 echo.
 echo  ==== Termine ! Le Prof IA est en ligne sur maths.zetsu.fr ====
 echo  Il redemarre tout seul a chaque allumage du PC.

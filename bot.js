@@ -56,7 +56,8 @@ module.exports = function makeBot(CFG) {
     new SlashCommandBuilder().setName("aide").setDescription("Comment fonctionne le bot"),
     new SlashCommandBuilder().setName("prof").setDescription("Pose une question de maths au Prof IA")
       .addStringOption(o => o.setName("question").setDescription("Ta question (énoncé, notion, étape que tu ne comprends pas…)").setRequired(true).setMaxLength(1500))
-      .addAttachmentOption(o => o.setName("photo").setDescription("Une photo de l'énoncé ou de ton brouillon (facultatif)")),
+      .addAttachmentOption(o => o.setName("photo").setDescription("Une photo de l'énoncé ou de ton brouillon (facultatif)"))
+      .addBooleanOption(o => o.setName("approfondi").setDescription("Réflexion approfondie : plus lent (jusqu'à 2 min) mais plus fiable sur les exercices difficiles")),
     new SlashCommandBuilder().setName("annonce").setDescription("(Créateur) Publie une annonce dans le salon des annonces")
       .addStringOption(o => o.setName("message").setDescription("Le texte de l'annonce (\\n pour aller à la ligne)").setRequired(true).setMaxLength(3500))
       .addStringOption(o => o.setName("titre").setDescription("Titre (facultatif)").setMaxLength(200))
@@ -488,7 +489,7 @@ module.exports = function makeBot(CFG) {
           try {
             let images;
             if (att) { const r = await fetch(att.url); if (!r.ok) throw new Error("photo " + r.status); images = [Buffer.from(await r.arrayBuffer()).toString("base64")]; }
-            const r = await ai.ask(i.user.id, [{ role: "user", content: q, images }], { where: "discord", maxTokens: 700 });
+            const r = await ai.ask(i.user.id, [{ role: "user", content: q, images }], { where: "discord", maxTokens: 700, deep: !!i.options.getBoolean("approfondi") });
             const answer = site.richToDiscord(r.text.replace(/```graphe[\s\S]*?```/g, `📈 *Graphique : ouvre le Prof IA sur ${siteUrl} pour le voir tracé.*`));
             const e = new EmbedBuilder().setColor(0x7c5cff).setAuthor({ name: "Prof IA · " + (i.member && i.member.displayName || i.user.username) + " demande :" })
               .setDescription(cut(`> ${cut(q, 300).replace(/\n/g, "\n> ")}\n\n${answer}`, 4000))

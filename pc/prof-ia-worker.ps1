@@ -9,6 +9,7 @@ $ErrorActionPreference = "Stop"
 $ProgressPreference = "SilentlyContinue"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $Log = Join-Path $PSScriptRoot "prof-ia.log"
+$utf8 = New-Object System.Text.UTF8Encoding($false)
 function Write-Log($m) {
   try {
     if ((Test-Path $Log) -and (Get-Item $Log).Length -gt 1MB) { Remove-Item $Log }
@@ -30,12 +31,42 @@ function Start-OllamaIfNeeded {
   Start-Sleep -Seconds 8
 }
 
+# Telecharge un modele s'il manque (le site choisit le modele, ce PC s'adapte tout seul)
+function Get-ModelIfMissing($name) {
+  if (-not $name) { return }
+  try { Invoke-WebRequest "$Ollama/api/show" -Method Post -Body $utf8.GetBytes((@{ model = $name } | ConvertTo-Json -Compress)) -ContentType "application/json" -UseBasicParsing -TimeoutSec 20 | Out-Null; return } catch {}
+  Write-Log "Modele $name absent : telechargement..."
+  try {
+    Invoke-WebRequest "$Ollama/api/pull" -Method Post -Body $utf8.GetBytes((@{ model = $name; stream = $false } | ConvertTo-Json -Compress)) -ContentType "application/json" -UseBasicParsing -TimeoutSec 3600 | Out-Null
+    Write-Log "Modele $name pret"
+  } catch { Write-Log ("Echec du telechargement de $name : " + $_.Exception.Message) }
+}
+
+# Mise a jour automatique : si ce fichier est remplace, le programme se relance avec la nouvelle version
+$Self = $PSCommandPath
+$SelfTime = (Get-Item $Self).LastWriteTimeUtc
+$PsExe = (Get-Process -Id $PID).Path
+function Restart-IfUpdated {
+  $t = (Get-Item $Self).LastWriteTimeUtc
+  if ($t -eq $script:SelfTime) { return }
+  $script:SelfTime = $t
+  Start-Sleep -Seconds 2   # laisse le temps a la copie du nouveau fichier de se terminer
+  Write-Log "Nouvelle version du programme : redemarrage"
+  try {
+    $mutex.ReleaseMutex(); $mutex.Dispose()
+    $a = @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "`"$Self`"")
+    if ($IsWindows -or $env:OS -eq "Windows_NT") { Start-Process -FilePath $PsExe -ArgumentList (@("-WindowStyle", "Hidden") + $a) -WindowStyle Hidden }
+    else { Start-Process -FilePath $PsExe -ArgumentList $a }
+    exit
+  } catch { Write-Log ("Relance impossible, l'ancienne version continue : " + $_.Exception.Message) }
+}
+
 $Headers = @{ Authorization = "Bearer $Token" }
-$utf8 = New-Object System.Text.UTF8Encoding($false)
 Write-Log "Demarrage du Prof IA"
 Start-OllamaIfNeeded
 $fails = 0
 while ($true) {
+  Restart-IfUpdated
   try {
     $r = Invoke-WebRequest "$Server/api/ai-worker/next" -Headers $Headers -UseBasicParsing -TimeoutSec 45
     $fails = 0
@@ -43,11 +74,20 @@ while ($true) {
       $job = $utf8.GetString($r.RawContentStream.ToArray()) | ConvertFrom-Json
       Start-OllamaIfNeeded
       $t0 = Get-Date
-      try {
-        $o = Invoke-WebRequest "$Ollama/api/chat" -Method Post -Body $utf8.GetBytes([string]$job.body) -ContentType "application/json; charset=utf-8" -UseBasicParsing -TimeoutSec 280
-        $out = $o.RawContentStream.ToArray()
-      } catch {
-        $out = $utf8.GetBytes((@{ error = $_.Exception.Message } | ConvertTo-Json -Compress))
+      $bodyBytes = $utf8.GetBytes([string]$job.body)
+      $out = $null
+      for ($try = 1; $try -le 2 -and $null -eq $out; $try++) {
+        try {
+          $o = Invoke-WebRequest "$Ollama/api/chat" -Method Post -Body $bodyBytes -ContentType "application/json; charset=utf-8" -UseBasicParsing -TimeoutSec 295
+          $out = $o.RawContentStream.ToArray()
+        } catch {
+          $msg = $_.Exception.Message
+          $code = 0; try { $code = [int]$_.Exception.Response.StatusCode } catch {}
+          if ($try -eq 1 -and $code -eq 404) {
+            $model = $null; try { $model = ([string]$job.body | ConvertFrom-Json).model } catch {}
+            Get-ModelIfMissing $model
+          } else { $out = $utf8.GetBytes((@{ error = $msg } | ConvertTo-Json -Compress)) }
+        }
       }
       Write-Log ("Question traitee en {0:N0} s" -f ((Get-Date) - $t0).TotalSeconds)
       Invoke-WebRequest ("$Server/api/ai-worker/result?id=" + $job.id) -Method Post -Headers $Headers -Body $out -ContentType "text/plain; charset=utf-8" -UseBasicParsing -TimeoutSec 30 | Out-Null

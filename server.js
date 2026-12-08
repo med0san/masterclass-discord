@@ -131,7 +131,11 @@ app.post("/api/ai", needAuth, (req, res) => {
   if (imgs > 6) return res.status(400).json({ error: "bad" });
   if (!ai.enabled()) return res.status(503).json({ error: "off" });
   if (ai.quota(req.uid).left <= 0) return res.status(429).json({ error: "quota", limit: ai.CONF.daily });
-  res.json({ job: ai.submit(req.uid, b.messages, { context: String(b.context || "").slice(0, 300), where: "site" }) });
+  const opts = { context: String(b.context || "").slice(0, 300), where: "site", deep: !!b.deep };
+  if (b.async) return res.json({ job: ai.submit(req.uid, b.messages, opts) });
+  // ancienne version du panneau encore en cache chez l'élève : réponse en une fois
+  ai.ask(req.uid, b.messages, opts).then(r => res.json({ text: r.text, left: r.left === Infinity ? null : r.left }))
+    .catch(e => res.status(e.code === "quota" ? 429 : e.code === "off" ? 503 : 502).json({ error: e.code || "api", limit: ai.CONF.daily }));
 });
 app.get("/api/ai/job/:id", needAuth, (req, res) => { const j = ai.job(req.uid, req.params.id); if (!j) return res.status(404).json({ error: "inconnu" }); res.json(j); });
 app.get("/api/ai/quota", needAuth, (req, res) => { const q = ai.quota(req.uid); res.json({ ...ai.status(), left: q.left === Infinity ? null : q.left, limit: q.limit === Infinity ? null : q.limit }); });
@@ -173,7 +177,11 @@ app.get("/api/leaderboard", (req, res) => {
 });
 
 /* ---------------- fichiers du site ---------------- */
-app.use(express.static(path.join(__dirname, "public"), { extensions: ["html"], maxAge: "1h", setHeaders: (res, f) => { if (f.endsWith(".html")) res.setHeader("Cache-Control", "no-cache"); } }));
+// Pages et scripts : le navigateur revérifie à chaque visite (sinon une mise à jour peut rester invisible jusqu'à 1 h).
+// Polices et images de KaTeX : gardées 7 jours.
+app.use(express.static(path.join(__dirname, "public"), { extensions: ["html"], setHeaders: (res, f) => {
+  res.setHeader("Cache-Control", /\.(html|js|css)$/.test(f) && !/[\\/]vendor[\\/]/.test(f) ? "no-cache" : "public, max-age=604800");
+} }));
 app.use((req, res) => res.status(404).send("Page introuvable"));
 
 app.listen(CFG.port, async () => {

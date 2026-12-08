@@ -12,6 +12,7 @@ const backup = require("./lib/backup");
 const site = require("./lib/site");
 const { profile, leaderboard, rankOf, displayName } = require("./lib/profile");
 const { LAYOUT, SHORT, EXTRA_TAGS, NOTIF_ROLE } = require("./lib/layout");
+const ai = require("./lib/ai");
 
 const COL = { second: 0x2450c8, suitesgen: 0x0e7c86, suitesag: 0x0b8a5f, derloc: 0xc2410c, derglob: 0xb4235a, exp: 0x5b47c9, trigo: 0x0369a1, ps: 0x7a3fb8, georep: 0xa16207, proba: 0xbe123c, va: 0x4d7c0f };
 const EMO = { second: "📈", suitesgen: "🔢", suitesag: "🪜", derloc: "📐", derglob: "📉", exp: "🚀", trigo: "🎯", ps: "🧲", georep: "🗺️", proba: "🎲", va: "📊" };
@@ -53,6 +54,12 @@ module.exports = function makeBot(CFG) {
     new SlashCommandBuilder().setName("classement").setDescription("Le top des élèves de la Masterclass"),
     new SlashCommandBuilder().setName("site").setDescription("Le lien du site et pour lier ton compte"),
     new SlashCommandBuilder().setName("aide").setDescription("Comment fonctionne le bot"),
+    new SlashCommandBuilder().setName("prof").setDescription("Pose une question de maths au Prof IA")
+      .addStringOption(o => o.setName("question").setDescription("Ta question (énoncé, notion, étape que tu ne comprends pas…)").setRequired(true).setMaxLength(1500)),
+    new SlashCommandBuilder().setName("annonce").setDescription("(Créateur) Publie une annonce dans le salon des annonces")
+      .addStringOption(o => o.setName("message").setDescription("Le texte de l'annonce (\\n pour aller à la ligne)").setRequired(true).setMaxLength(3500))
+      .addStringOption(o => o.setName("titre").setDescription("Titre (facultatif)").setMaxLength(200))
+      .addBooleanOption(o => o.setName("ping").setDescription("Mentionner @everyone ?")).setDMPermission(false),
     new SlashCommandBuilder().setName("setup").setDescription("(Admin) Crée ou complète les salons de la Masterclass et republie les messages du bot")
       .setDefaultMemberPermissions(PermissionFlagsBits.Administrator).setDMPermission(false)
   ].map(c => c.toJSON());
@@ -421,7 +428,7 @@ module.exports = function makeBot(CFG) {
     const s = p.stats, L = p.level, r = rankOf(uid);
     const chap = s.chapters.map(c => `${EMO[c.id]} \`${bar(c.pct / 100, 8)}\` ${String(c.pct).padStart(3)} % · ${cut(c.title, 32)}`).join("\n");
     return new EmbedBuilder().setColor(L.color)
-      .setAuthor({ name: displayName(p.user), iconURL: discordUser ? discordUser.displayAvatarURL() : undefined })
+      .setAuthor({ name: displayName(p.user) + (ai.isOwner(uid) ? " · 👑 Créateur de la Masterclass" : ""), iconURL: discordUser ? discordUser.displayAvatarURL() : undefined })
       .setTitle(`${L.emoji} Niveau ${L.i + 1} · ${L.name}`)
       .setDescription(`**${p.total} XP**` + (L.next ? ` — encore **${L.toNext} XP** pour ${L.next.emoji} ${L.next.name}\n\`${bar(L.frac, 16)}\`` : " — niveau maximum atteint 👑"))
       .addFields(
@@ -471,10 +478,35 @@ module.exports = function makeBot(CFG) {
         }
         if (n === "profil") { const u = i.options.getUser("membre") || i.user; const sc = scope(i, []); return i.reply({ embeds: [profileEmbed(u.id, u)], components: db.users[u.id] ? [] : [siteRow()], flags: sc.eph ? MessageFlags.Ephemeral : undefined }); }
         if (n === "classement") { const sc = scope(i, []); return i.reply({ content: (sc.eph && mention("classement") ? `-# Le classement est aussi affiché en permanence dans ${mention("classement")}.` : undefined), embeds: [leaderboardEmbed()], components: [siteRow()], flags: sc.eph ? MessageFlags.Ephemeral : undefined }); }
+        if (n === "prof") {
+          const q = i.options.getString("question", true), sc = scope(i, ["entrainement", "thread"]);
+          if (!ai.enabled()) return i.reply({ content: "🤖 Le Prof IA n'est pas encore activé sur ce serveur.", flags: MessageFlags.Ephemeral });
+          await i.deferReply({ flags: sc.eph ? MessageFlags.Ephemeral : undefined });
+          try {
+            const r = await ai.ask(i.user.id, [{ role: "user", content: q }], { where: "discord", maxTokens: 700 });
+            const e = new EmbedBuilder().setColor(0x7c5cff).setAuthor({ name: "Prof IA · " + (i.member && i.member.displayName || i.user.username) + " demande :" })
+              .setDescription(cut(`> ${cut(q, 300).replace(/\n/g, "\n> ")}\n\n${site.richToDiscord(r.text)}`, 4000))
+              .setFooter({ text: (r.left === Infinity ? "Questions illimitées" : `Il te reste ${r.left} question(s) aujourd'hui`) + " · l'IA peut se tromper, vérifie avec le cours" });
+            return i.editReply({ content: sc.hint.trim() || undefined, embeds: [e], components: [siteRow()] });
+          } catch (e) {
+            if (e.code === "quota") return i.editReply(`⏳ Tu as utilisé tes ${ai.CONF.daily} questions du jour. Reviens demain, ou relis le cours sur ${siteUrl} !`);
+            console.warn("Prof IA :", e.message);
+            return i.editReply("😕 Le Prof IA n'a pas pu répondre. Réessaie dans un instant.");
+          }
+        }
+        if (n === "annonce") {
+          if (!ai.isOwner(i.user.id)) return i.reply({ content: "Cette commande est réservée au créateur de la Masterclass.", flags: MessageFlags.Ephemeral });
+          const text = i.options.getString("message", true).replace(/\\n/g, "\n"), title = i.options.getString("titre"), ping = i.options.getBoolean("ping");
+          const e = new EmbedBuilder().setColor(0x2450c8).setDescription(text).setTimestamp().setFooter({ text: "Annonce de la Masterclass Maths 1re" });
+          if (title) e.setTitle("📢 " + title);
+          const m = await post("annonces", { content: ping ? "@everyone" : undefined, embeds: [e], allowedMentions: { parse: ping ? ["everyone"] : [] } });
+          return i.reply({ content: m ? `✅ Annonce publiée${mention("annonces") ? " dans " + mention("annonces") : ""}.` : "⚠️ Impossible de publier (salon introuvable).", flags: MessageFlags.Ephemeral });
+        }
         if (n === "setup") {
           await i.deferReply({ flags: MessageFlags.Ephemeral });
           const g = await guild();
           if (!g || g.id !== i.guildId) return i.editReply("Cette commande marche seulement sur le serveur de la Masterclass.");
+          if (!ai.isOwner(i.user.id) && !(i.memberPermissions && i.memberPermissions.has(P.Administrator))) return i.editReply("Réservé aux administrateurs.");
           const r = await setupServer(g);
           if (!r.ok) return i.editReply(`⚠️ Il me manque des permissions : **${r.miss.join(", ")}**.\nRé-autorise le bot avec ce lien (rien n'est supprimé, ça met juste à jour ses droits) :\n${addBotUrl()}`);
           return i.editReply(`✅ Serveur prêt.${r.created.length ? "\nCréé : " + r.created.join(", ") : "\nTout existait déjà : messages d'accueil, classement et défi remis à jour."}` + (r.miss.length ? `\n⚠️ Permissions encore manquantes : ${r.miss.join(", ")}` : ""));
@@ -486,6 +518,7 @@ module.exports = function makeBot(CFG) {
           "`/profil` — ton niveau, ton XP, ta progression par chapitre.",
           "`/classement` — le top 10 du serveur.",
           "`/site` — le lien du cours et pour lier ton compte.",
+          ...(ai.enabled() ? ["`/prof` — pose une question au Prof IA (explications pas à pas, jamais la réponse du défi du jour)."] : []),
           "",
           ...(S().entrainement ? [
             `**Les salons :** défi chaque matin à ${DAILY_HOUR} h dans <#${S().defi}> · exercices dans <#${S().entrainement}> · questions dans <#${S().questions}> · top dans <#${S().classement}>.`,

@@ -6,6 +6,7 @@ const path = require("path");
 const { db, save } = require("./lib/db");
 const site = require("./lib/site");
 const { profile, leaderboard, rankOf, displayName, avatarUrl } = require("./lib/profile");
+const ai = require("./lib/ai");
 
 const env = k => (process.env[k] || "").trim();
 const CFG = {
@@ -112,13 +113,30 @@ app.get("/auth/callback", async (req, res) => {
 app.post("/auth/logout", (req, res) => { const u = currentUser(req); if (u) { delete db.sessions[u.sid]; save(); } setCookie(res, COOKIE, "", 0); res.json({ ok: true }); });
 
 /* ---------------- API utilisée par le site ---------------- */
-app.get("/api/config", (req, res) => res.json({ discord: true, invite: CFG.invite || null, bot: bot.info() }));
+app.get("/api/config", (req, res) => res.json({ discord: true, invite: CFG.invite || null, bot: bot.info(), ai: ai.enabled() }));
+
+/* Prof IA : réservé aux élèves connectés (évite les abus), quota quotidien par élève */
+app.post("/api/ai", needAuth, async (req, res) => {
+  const b = req.body || {};
+  if (!Array.isArray(b.messages) || b.messages.length > 40) return res.status(400).json({ error: "bad" });
+  try {
+    const r = await ai.ask(req.uid, b.messages, { context: String(b.context || "").slice(0, 300), where: "site" });
+    res.json({ text: r.text, left: r.left === Infinity ? null : r.left });
+  } catch (e) {
+    if (e.code === "off") return res.status(503).json({ error: "off" });
+    if (e.code === "quota") return res.status(429).json({ error: "quota", limit: ai.CONF.daily });
+    if (e.code === "bad") return res.status(400).json({ error: "bad" });
+    console.warn("Prof IA :", e.message);
+    res.status(502).json({ error: "api" });
+  }
+});
+app.get("/api/ai/quota", needAuth, (req, res) => { const q = ai.quota(req.uid); res.json({ enabled: ai.enabled(), left: q.left === Infinity ? null : q.left, limit: q.limit === Infinity ? null : q.limit }); });
 
 app.get("/api/me", (req, res) => {
   const cu = currentUser(req); if (!cu) return res.json({ user: null });
   req.uid = cu.uid;
   const p = profile(req.uid);
-  res.json({ user: { id: p.user.id, name: displayName(p.user), username: p.user.username, avatar: avatarUrl(p.user), inGuild: !!p.user.inGuild },
+  res.json({ user: { id: p.user.id, name: displayName(p.user), username: p.user.username, avatar: avatarUrl(p.user), inGuild: !!p.user.inGuild, owner: ai.isOwner(p.user.id) },
     total: p.total, siteXp: p.stats.xp, discord: p.discord, level: p.level, stats: p.stats, rank: rankOf(req.uid), levels: site.LEVELS });
 });
 

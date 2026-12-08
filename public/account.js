@@ -55,7 +55,7 @@
     const chaps = s.chapters.map(c => `<a href="#c-${c.id}" style="${A.cvar(c.id)}"><b>${esc(c.title)}</b> · ${c.pct} %<div class="lvbar"><i style="width:${c.pct}%"></i></div></a>`).join("");
     A.mount(`<div class="stack">${flashHTML()}
       <div class="card"><div class="lvl"><img src="${esc(m.user.avatar)}" alt=""><div style="flex:1;min-width:220px">
-        <span class="hand">Niveau ${L.i + 1}</span><h1 style="margin:0">${L.emoji} ${esc(L.name)} <small style="font-size:.5em;color:var(--mute)">· ${esc(m.user.name)}</small></h1>
+        <span class="hand">Niveau ${L.i + 1}</span><h1 style="margin:0">${L.emoji} ${esc(L.name)} <small style="font-size:.5em;color:var(--mute)">· ${esc(m.user.name)}${m.user.owner ? " · 👑 Créateur" : ""}</small></h1>
         <div class="lvbar"><i style="width:${Math.round(L.frac * 100)}%"></i></div>
         <p class="small">${m.total} XP${L.next ? ` · encore <b>${L.toNext} XP</b> pour ${L.next.emoji} ${esc(L.next.name)}` : " · niveau maximum 👑"}</p></div></div>
         <div class="ladder">${lv}</div></div>
@@ -88,7 +88,7 @@
   function header() {
     let box = $("#acct"); if (!box) { box = document.createElement("div"); box.id = "acct"; box.className = "acct"; $(".hd").appendChild(box); }
     if (!ME) { box.innerHTML = `<a class="dbtn" href="/auth/login">${DISCORD}<span class="t">Se connecter</span></a>`; return; }
-    box.innerHTML = `<button class="chip" id="chip" aria-haspopup="true" aria-expanded="false"><img src="${esc(ME.user.avatar)}" alt=""><span>${esc(ME.user.name)}<small>${ME.level.emoji} ${esc(ME.level.name)} · ${ME.total} XP</small></span></button>
+    box.innerHTML = `<button class="chip" id="chip" aria-haspopup="true" aria-expanded="false"><img src="${esc(ME.user.avatar)}" alt=""><span>${esc(ME.user.name)}${ME.user.owner ? " 👑" : ""}<small>${ME.level.emoji} ${esc(ME.level.name)} · ${ME.total} XP</small></span></button>
       <div class="menu" id="amenu" hidden><a href="#compte">👤 Mon profil</a><a href="#classement">🏆 Classement</a>${CONF.invite ? `<a href="${esc(CONF.invite)}" target="_blank" rel="noopener">💬 Serveur Discord</a>` : ""}<button id="alog">🚪 Se déconnecter</button><div class="sync" id="async">${syncText()}</div></div>`;
     const chip = $("#chip"), menu = $("#amenu");
     chip.onclick = e => { e.stopPropagation(); menu.hidden = !menu.hidden; chip.setAttribute("aria-expanded", String(!menu.hidden)); };

@@ -1,4 +1,4 @@
-# Masterclass Maths 1re — site + connexion Discord + bot
+# Masterclass Maths (Première et Terminale) — site + connexion Discord + bot
 
 Ce dossier contient tout :
 
@@ -125,7 +125,15 @@ Dans tous les cas, lance **`npm run verifier`** (ou relance `LANCER.bat`) : il d
 | `lib/` | Les outils : base de données, statistiques, conversion des formules pour Discord |
 | `public/` | Le site lui-même ; `account.js` gère le compte |
 | `sources/` | Le contenu des chapitres + `build.py`, la base pour faire la Physique-Chimie |
+| `sources/terminale/` | Les 16 chapitres de Terminale (`src/`) + `build.js` qui vérifie les formules et régénère `public/data/t*.js` |
 | `data/db.json` | Créé tout seul : les comptes et les progressions. **Garde-le**, c'est la sauvegarde. |
+
+## La partie Terminale
+
+- Sur le site, un sélecteur **Première / Terminale** en haut de l'accueil. Liens directs : `/#1re` et `/#tle`.
+- 16 chapitres, 199 leçons (vidéos de Galilée), 2 QCM + 1 problème corrigé par leçon, une fiche et un DS blanc par chapitre, un bac blanc, et des exercices infinis (`public/gens-tle.js`).
+- La progression (%) et le bac blanc sont séparés par niveau ; l'XP est commune.
+- Sur Discord : `/exercice` et `/controle` proposent les chapitres des deux niveaux (tape quelques lettres, la liste se filtre). Le défi du jour alterne Première et Terminale. Le forum a un tag « Terminale ».
 
 ## Le serveur Discord (créé par le bot)
 

@@ -4,18 +4,18 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<title>Maths 1re — Masterclass</title>
-<meta name="description" content="Réviser la spécialité maths de Première : cours en vidéo, exercices corrigés pas à pas, Prof IA qui répond à l'écrit et à l'oral, défi du jour et classement Discord.">
+<title>Masterclass Maths — Première et Terminale</title>
+<meta name="description" content="Réviser la spécialité maths de Première et de Terminale (bac) : cours en vidéo, exercices corrigés pas à pas, Prof IA qui répond à l'écrit et à l'oral, défi du jour et classement Discord.">
 <meta name="theme-color" content="#2450c8">
 <link rel="icon" type="image/png" sizes="32x32" href="/icon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="apple-mobile-web-app-title" content="Maths 1re">
+<meta name="apple-mobile-web-app-title" content="Masterclass Maths">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Masterclass Maths 1re">
 <meta property="og:locale" content="fr_FR">
-<meta property="og:title" content="Masterclass Maths 1re — réviser la spécialité maths de Première">
+<meta property="og:title" content="Masterclass Maths — réviser la spé maths de Première et de Terminale">
 <meta property="og:description" content="Cours en vidéo, exercices corrigés pas à pas, Prof IA et défi du jour. Gratuit, avec le serveur Discord de la classe.">
 <meta property="og:url" content="https://maths.zetsu.fr/">
 <meta property="og:image" content="https://maths.zetsu.fr/og-image.jpg">
@@ -115,6 +115,9 @@ h2.t{font-size:clamp(24px,3.2vw,36px)}h3.sec{font-size:15.5px;color:var(--c)}
 .band .ic{width:92px;height:92px;border-radius:22px;background:rgba(255,255,255,.16);display:grid;place-items:center}.band .ic svg{width:64px;height:64px}
 @media(max-width:600px){.band{grid-template-columns:minmax(0,1fr)}.band .ic{display:none}}
 .band .bar{background:rgba(255,255,255,.3);margin-top:14px;max-width:420px}.band .bar i{background:#fff}
+.lvl{display:inline-flex;gap:4px;padding:4px;background:var(--paper);border:1px solid var(--line);border-radius:14px;margin:0 0 16px}
+.lvl a{padding:9px 20px;border-radius:10px;font-weight:700;text-decoration:none;color:var(--ink);min-height:40px;display:flex;align-items:center}
+.lvl a[aria-current=page]{background:var(--c);color:#fff}
 .ctabs{display:flex;gap:6px;overflow-x:auto;padding:2px}
 .ctabs a{flex:none;border:1px solid var(--line);background:var(--paper);border-radius:11px;padding:9px 14px;min-height:42px;font-weight:700;font-size:14px;text-decoration:none;color:var(--ink);display:flex;align-items:center}
 .ctabs a[aria-current=page]{background:var(--c);border-color:var(--c);color:#fff}
@@ -281,7 +284,7 @@ footer{max-width:1360px;margin:auto;padding:0 max(2vw,14px) 40px;color:var(--mut
   <div class="hd">
     <a class="brand" href="#home" aria-label="Accueil">
       <svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#2450c8"/><path d="M6 8 Q20 52 34 8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="20" cy="30" r="3" fill="#cf2f3c" stroke="#fff" stroke-width="1.5"/></svg>
-      <div><b>Masterclass 1re</b><span>Spécialité maths, de zéro à 20/20</span></div>
+      <div><b>Masterclass Maths</b><span>1re et Terminale, de zéro à 20/20</span></div>
     </a>
     <div class="subj" role="group" aria-label="Matière"><button aria-pressed="true">Maths</button><button disabled title="Bientôt disponible">Physique-chimie</button></div>
     <div class="srch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
@@ -294,23 +297,40 @@ footer{max-width:1360px;margin:auto;padding:0 max(2vw,14px) 40px;color:var(--mut
 
 <script src="vendor/katex/katex.min.js"></script>
 <script src="vendor/katex/auto-render.min.js"></script>
-<script src="data/second.js?v=20261208d"></script>
-<script src="data/suitesgen.js?v=20261208d"></script>
-<script src="data/suitesag.js?v=20261208d"></script>
-<script src="data/derloc.js?v=20261208d"></script>
-<script src="data/derglob.js?v=20261208d"></script>
-<script src="data/exp.js?v=20261208d"></script>
-<script src="data/trigo.js?v=20261208d"></script>
-<script src="data/ps.js?v=20261208d"></script>
-<script src="data/georep.js?v=20261208d"></script>
-<script src="data/proba.js?v=20261208d"></script>
-<script src="data/va.js?v=20261208d"></script>
-<script src="core.js?v=20261208d"></script>
-<script src="gens.js?v=20261208d"></script>
-<script src="labs.js?v=20261208d"></script>
-<script src="account.js?v=20261208d"></script>
-<script src="app.js?v=20261208d"></script>
-<script src="answer.js?v=20261208d"></script>
-<script src="dock.js?v=20261208d"></script>
+<script src="data/second.js?v=20261208t"></script>
+<script src="data/suitesgen.js?v=20261208t"></script>
+<script src="data/suitesag.js?v=20261208t"></script>
+<script src="data/derloc.js?v=20261208t"></script>
+<script src="data/derglob.js?v=20261208t"></script>
+<script src="data/exp.js?v=20261208t"></script>
+<script src="data/trigo.js?v=20261208t"></script>
+<script src="data/ps.js?v=20261208t"></script>
+<script src="data/georep.js?v=20261208t"></script>
+<script src="data/proba.js?v=20261208t"></script>
+<script src="data/va.js?v=20261208t"></script>
+<script src="data/trec.js?v=20261208t" onerror="void 0"></script>
+<script src="data/tsuites.js?v=20261208t" onerror="void 0"></script>
+<script src="data/tdenom.js?v=20261208t" onerror="void 0"></script>
+<script src="data/tvect.js?v=20261208t" onerror="void 0"></script>
+<script src="data/tps.js?v=20261208t" onerror="void 0"></script>
+<script src="data/tparam.js?v=20261208t" onerror="void 0"></script>
+<script src="data/tlim.js?v=20261208t" onerror="void 0"></script>
+<script src="data/tcont.js?v=20261208t" onerror="void 0"></script>
+<script src="data/tconv.js?v=20261208t" onerror="void 0"></script>
+<script src="data/tln.js?v=20261208t" onerror="void 0"></script>
+<script src="data/tprim.js?v=20261208t" onerror="void 0"></script>
+<script src="data/tint.js?v=20261208t" onerror="void 0"></script>
+<script src="data/tdiff.js?v=20261208t" onerror="void 0"></script>
+<script src="data/ttrig.js?v=20261208t" onerror="void 0"></script>
+<script src="data/tbinom.js?v=20261208t" onerror="void 0"></script>
+<script src="data/tlgn.js?v=20261208t" onerror="void 0"></script>
+<script src="core.js?v=20261208t"></script>
+<script src="gens.js?v=20261208t"></script>
+<script src="gens-tle.js?v=20261208t"></script>
+<script src="labs.js?v=20261208t"></script>
+<script src="account.js?v=20261208t"></script>
+<script src="app.js?v=20261208t"></script>
+<script src="answer.js?v=20261208t"></script>
+<script src="dock.js?v=20261208t"></script>
 </body>
 </html>

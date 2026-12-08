@@ -17,7 +17,7 @@
   };
   // affichage d'une réponse attendue : entier, décimal court, multiple de π, fraction, sinon valeur approchée
   M.ans = function (v) {
-    if (!isFinite(v)) return "?"; const sg = v < 0 ? MINUS : "", a = Math.abs(v);
+    if (v >= 1e300) return "+∞"; if (v <= -1e300) return MINUS + "∞"; if (!isFinite(v)) return "?"; const sg = v < 0 ? MINUS : "", a = Math.abs(v);
     if (M.isInt(v)) return sg + Math.round(a);
     if (Math.abs(a * 1000 - Math.round(a * 1000)) < 1e-6) return sg + (+a.toFixed(3)).toString().replace(".", ",");
     const k = v / Math.PI * 12; if (M.isInt(k)) { const g = M.gcd(Math.round(k), 12), p = Math.abs(Math.round(k)) / g, q = 12 / g; return sg + (p === 1 ? "" : p) + "π" + (q === 1 ? "" : "/" + q); }
@@ -102,7 +102,9 @@
     for (const t of toks) { try { vals.push(M.evalExpr(t)); } catch (e) { return { err: t, vals: [] }; } }
     return { vals };
   };
-  M.close = (v, a, tol) => Math.abs(v - a) <= (tol != null ? tol : Math.max(0.011, Math.abs(a) * 0.002));
+  // ±∞ : stocké comme ±1e308 dans les fichiers de données (le JSON ne connaît pas Infinity)
+  const BIG = x => Math.abs(x) >= 1e300;
+  M.close = (v, a, tol) => BIG(a) || BIG(v) ? BIG(a) && BIG(v) && Math.sign(a) === Math.sign(v) : Math.abs(v - a) <= (tol != null ? tol : Math.max(0.011, Math.abs(a) * 0.002));
   M.compare = function (vals, ans, ord, tol) {
     if (vals.length !== ans.length) return false;
     const A = ord ? ans : [...ans].sort((x, y) => x - y), V = ord ? vals : [...vals].sort((x, y) => x - y);

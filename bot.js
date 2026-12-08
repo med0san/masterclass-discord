@@ -22,7 +22,8 @@ const tts = require("./lib/tts");
 const { speakable } = require("./lib/speak");
 
 const COL = { second: 0x2450c8, suitesgen: 0x0e7c86, suitesag: 0x0b8a5f, derloc: 0xc2410c, derglob: 0xb4235a, exp: 0x5b47c9, trigo: 0x0369a1, ps: 0x7a3fb8, georep: 0xa16207, proba: 0xbe123c, va: 0x4d7c0f };
-const EMO = { second: "📈", suitesgen: "🔢", suitesag: "🪜", derloc: "📐", derglob: "📉", exp: "🚀", trigo: "🎯", ps: "🧲", georep: "🗺️", proba: "🎲", va: "📊" };
+const EMO = { second: "📈", suitesgen: "🔢", suitesag: "🪜", derloc: "📐", derglob: "📉", exp: "🚀", trigo: "🎯", ps: "🧲", georep: "🗺️", proba: "🎲", va: "📊",
+  trec: "🧱", tsuites: "♾️", tdenom: "🔣", tvect: "🧊", tps: "📏", tparam: "✈️", tlim: "🎢", tcont: "〰️", tconv: "🌀", tln: "🪵", tprim: "🔙", tint: "🟦", tdiff: "🌡️", ttrig: "🌊", tbinom: "🎰", tlgn: "📊" };
 const LINKED_ROLE = "🎓 Élève Masterclass";
 const P = PermissionFlagsBits;
 // gérer les rôles / salons / fils / messages, inviter, voir, écrire (aussi dans les fils), liens, fichiers, historique, réactions
@@ -55,10 +56,14 @@ module.exports = function makeBot(CFG) {
   setInterval(() => { const lim = Date.now() - 6 * 3600e3; for (const [k, v] of LIVE) if (v.t < lim) LIVE.delete(k); }, 600e3).unref();
 
   /* ---------------- commandes ---------------- */
-  const chapterChoices = site.ORDER.map(c => ({ name: cut(site.CH[c].title, 100), value: c }));
+  // 27 chapitres (Première + Terminale) : plus que les 25 choix fixes autorisés par Discord → autocomplétion
+  // valeur tapée à la main (sans choisir dans la liste) : on cherche le chapitre par son titre
+  const nrm = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const resolveChapter = v => { if (!v) return null; if (site.CH[v]) return v; const w = nrm(v).replace(/^(1re|tle)\s*·\s*/, ""); return site.ORDER.find(c => nrm(site.CH[c].title) === w) || site.ORDER.find(c => nrm(site.CH[c].title).includes(w)) || null; };
+  const chapName = c => cut((site.LV(c) === "tle" ? "Tle · " : "1re · ") + site.CH[c].title, 100);
   const commands = [
     new SlashCommandBuilder().setName("exercice").setDescription("Un exercice de maths corrigé, généré à l'instant")
-      .addStringOption(o => o.setName("chapitre").setDescription("Le chapitre (au hasard si vide)").addChoices(...chapterChoices))
+      .addStringOption(o => o.setName("chapitre").setDescription("Le chapitre, 1re ou Terminale (au hasard si vide)").setAutocomplete(true))
       .addStringOption(o => o.setName("theme").setDescription("Le type d'exercice").setAutocomplete(true)),
     new SlashCommandBuilder().setName("page").setDescription("Une fiche d'exercices corrigés sur le thème de ton choix, créée par le Prof IA")
       .addStringOption(o => o.setName("sujet").setDescription("Le thème, par ex. « dérivée d'une fonction en un point »").setRequired(true).setMaxLength(200)),
@@ -75,7 +80,7 @@ module.exports = function makeBot(CFG) {
     new SlashCommandBuilder().setName("conversation").setDescription("Ouvre une conversation privée avec le Prof IA (elle garde la mémoire de tout ce que vous vous dites)")
       .addStringOption(o => o.setName("question").setDescription("Ta première question (facultatif)").setMaxLength(1500)),
     new SlashCommandBuilder().setName("controle").setDescription("Un contrôle bientôt ? Plan de révision + rappels chaque soir en message privé")
-      .addStringOption(o => o.setName("chapitre").setDescription("Le chapitre du contrôle").addChoices(...chapterChoices))
+      .addStringOption(o => o.setName("chapitre").setDescription("Le chapitre du contrôle (1re ou Terminale)").setAutocomplete(true))
       .addIntegerOption(o => o.setName("dans").setDescription("Dans combien de jours (0 = annuler ce rappel)").setMinValue(0).setMaxValue(60)),
     new SlashCommandBuilder().setName("annonce").setDescription("(Créateur) Publie une annonce dans le salon des annonces")
       .addStringOption(o => o.setName("message").setDescription("Le texte de l'annonce (\\n pour aller à la ligne)").setRequired(true).setMaxLength(3500))
@@ -139,6 +144,7 @@ module.exports = function makeBot(CFG) {
     const need = { ManageChannels: "Gérer les salons", ManageRoles: "Gérer les rôles", SendMessagesInThreads: "Envoyer des messages dans les fils", ManageThreads: "Gérer les fils", ManageMessages: "Gérer les messages", CreatePrivateThreads: "Créer des fils privés" };
     return Object.entries(need).filter(([k]) => !g.members.me.permissions.has(P[k])).map(([, v]) => v);
   };
+  const forumTags = () => [...site.ORDER1.filter(k => SHORT[k]).map(k => ({ name: SHORT[k], emoji: { name: EMO[k] } })), ...EXTRA_TAGS.map(t => ({ name: t.name, emoji: { name: t.emoji }, moderated: !!t.moderated }))];
   async function setupServer(g) {
     const miss = missingPerms(g);
     if (miss.includes("Gérer les salons")) {
@@ -174,13 +180,18 @@ module.exports = function makeBot(CFG) {
             { id: me, allow: botAllow }];
           else opts.permissionOverwrites = [{ id: me, allow: botAllow }];
           if (c.type === "forum") {
-            opts.availableTags = [...site.ORDER.map(k => ({ name: SHORT[k], emoji: { name: EMO[k] } })), ...EXTRA_TAGS.map(t => ({ name: t.name, emoji: { name: t.emoji }, moderated: !!t.moderated }))];
+            opts.availableTags = forumTags();
             opts.defaultReactionEmoji = { name: "👍" };
           }
           ch = await g.channels.create(opts);
           created.push(c.name);
         }
         ids[c.key] = ch.id;
+        // forum déjà créé : on ajoute les étiquettes qui manquent (ex. « Terminale »), sans dépasser 20
+        if (c.type === "forum" && Array.isArray(ch.availableTags) && typeof ch.setAvailableTags === "function") {
+          const have = new Set(ch.availableTags.map(t => t.name)), add = forumTags().filter(t => !have.has(t.name));
+          if (add.length && ch.availableTags.length + add.length <= 20) await ch.setAvailableTags([...ch.availableTags, ...add], "Étiquettes Masterclass").catch(e => console.warn("⚠ Étiquettes du forum :", e.message));
+        }
       }
     }
     if (!(await backupChannel(g, false))) { await backupChannel(g, true); created.push(BACKUP_NAME); }
@@ -282,7 +293,7 @@ module.exports = function makeBot(CFG) {
     const m = k => mention(k) || `#${k}`;
     const intro = new EmbedBuilder().setColor(0x2450c8).setTitle("👋 Bienvenue sur la Masterclass Maths 1re")
       .setDescription([
-        "Tout le programme de spécialité maths de Première : cours en vidéo, QCM, exercices corrigés, labos interactifs et DS blancs — sur le site **et** ici avec le bot.",
+        "Tout le programme de spécialité maths de **Première et de Terminale** : cours en vidéo, QCM, exercices corrigés, labos interactifs et DS blancs — sur le site **et** ici avec le bot.",
         "",
         `**1. Lie ton compte** avec le bouton 🔗 ci-dessous : ta progression est sauvegardée, tu gagnes de l'XP et des rôles de niveau.`,
         `**2. Le défi du jour** tombe chaque matin à ${DAILY_HOUR} h dans ${m("defi")}. Réponds avec le bouton ✍️ : +40 XP, bonus pour les 3 premiers.`,
@@ -398,7 +409,8 @@ module.exports = function makeBot(CFG) {
   function daily() {
     const d = today();
     if (!db.daily || db.daily.date !== d) {
-      let ex = null; for (let k = 0; k < 10 && !ex; k++) { const c = site.ORDER[(hash(d) + k) % site.ORDER.length]; ex = site.exercise(c); }
+      const pool = site.ORDERT.length && hash(d) % 2 ? site.ORDERT : site.ORDER1; // un jour Première, un jour Terminale
+      let ex = null; for (let k = 0; k < 10 && !ex; k++) { const c = pool[(hash(d) + k) % pool.length]; ex = site.exercise(c); }
       if (ex.qcm) ex.perm = shuffle([...ex.qcm.keys()]);
       if (db.daily && db.daily.date && db.daily.ex) db.dailyPrev = db.daily;
       db.daily = { date: d, ex, tried: [], solved: [], revealed: [] }; save();
@@ -746,7 +758,7 @@ module.exports = function makeBot(CFG) {
     const av = read("bot-avatar.png"), bn = read("bot-banner.png"), sv = read("server-icon.png");
     if (av && B.avatar !== fileHash(av)) { try { await client.user.setAvatar(av); B.avatar = fileHash(av); console.log("✔ Avatar du bot mis à jour."); } catch (e) { console.warn("Avatar :", e.message); } }
     if (bn && B.banner !== fileHash(bn)) { try { await client.user.setBanner(bn); B.banner = fileHash(bn); } catch (e) { console.warn("Bannière :", e.message); } }
-    const desc = `Le bot de la Masterclass Maths 1re 📚\n🤖 Prof IA : conversations privées, photos, réponses lues à voix haute\n🏆 Défi du jour · 🎲 exercices corrigés · 📅 rappels de contrôle\n${siteUrl}`;
+    const desc = `Le bot de la Masterclass Maths (1re et Terminale) 📚\n🤖 Prof IA : conversations privées, photos, réponses lues à voix haute\n🏆 Défi du jour · 🎲 exercices corrigés · 📅 rappels de contrôle\n${siteUrl}`;
     const appKey = fileHash(Buffer.concat([av || Buffer.alloc(0), Buffer.from(desc)]));
     if (B.app !== appKey) {
       try {
@@ -814,7 +826,7 @@ module.exports = function makeBot(CFG) {
       .setTitle(`Bienvenue ${m.displayName || m.user.username} 👋`)
       .setThumbnail(m.guild.iconURL({ size: 256 }) || client.user.displayAvatarURL({ size: 256 }))
       .setDescription([
-        "Ravi de t'avoir parmi nous ! Ici, on révise **toute la spé maths de Première** et l'**épreuve anticipée de maths**, gratuitement.",
+        "Ravi de t'avoir parmi nous ! Ici, on révise **toute la spé maths de Première et de Terminale** (épreuve anticipée et bac), gratuitement.",
         "",
         "**🚀 Pour bien démarrer**",
         linked ? "✅ Ton compte est déjà lié au site : tu retrouves ton niveau et ton XP." : `**1.** [Lie ton compte](${siteUrl}/auth/login) pour garder ta progression et gagner de l'XP.`,
@@ -860,7 +872,14 @@ module.exports = function makeBot(CFG) {
   client.on(Events.InteractionCreate, async i => {
     try {
       if (i.isAutocomplete()) {
-        const c = i.options.getString("chapitre"); const q = (i.options.getFocused() || "").toLowerCase();
+        const foc = i.options.getFocused(true);
+        if (foc.name === "chapitre") {
+          const words = String(foc.value || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").split(/\s+/).filter(Boolean);
+          const list = site.ORDER.map(c => ({ name: chapName(c), value: c }))
+            .filter(o => words.every(w => o.name.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").includes(w))).slice(0, 25);
+          return i.respond(list);
+        }
+        const c0 = i.options.getString("chapitre"), c = c0 && site.CH[c0] ? c0 : null; const q = (foc.value || "").toLowerCase();
         const list = (c ? site.themes(c).map(t => ({ name: t.label, value: t.key })) : site.ORDER.flatMap(ch => site.themes(ch).map(t => ({ name: cut(`${site.CH[ch].title} — ${t.label}`, 100), value: ch + ":" + t.key }))))
           .filter(o => o.name.toLowerCase().includes(q)).slice(0, 25);
         return i.respond(list);
@@ -868,7 +887,7 @@ module.exports = function makeBot(CFG) {
       if (i.isChatInputCommand()) {
         const n = i.commandName;
         if (n === "exercice") {
-          let c = i.options.getString("chapitre"), th = i.options.getString("theme");
+          let c = resolveChapter(i.options.getString("chapitre")), th = i.options.getString("theme");
           if (th && th.includes(":")) { const [a, b] = th.split(":"); c = c || a; th = b; }
           if (th && c && !site.themes(c).some(t => t.key === th)) th = null;
           const r = newExercise(c, th); if (!r) return i.reply({ content: "Impossible de créer un exercice, réessaie.", flags: MessageFlags.Ephemeral });
@@ -928,7 +947,8 @@ module.exports = function makeBot(CFG) {
           return startConversation(i, c, q);
         }
         if (n === "controle") {
-          const c = i.options.getString("chapitre"), dans = i.options.getInteger("dans");
+          const c = resolveChapter(i.options.getString("chapitre")), dans = i.options.getInteger("dans");
+          if (i.options.getString("chapitre") && !c) return i.reply({ content: "Je ne trouve pas ce chapitre : choisis-le dans la liste proposée.", flags: MessageFlags.Ephemeral });
           const mine = Object.entries(EX()).filter(([, x]) => x.uid === i.user.id).sort((a, b) => a[1].date.localeCompare(b[1].date));
           if (!c) return i.reply({ flags: MessageFlags.Ephemeral, content: mine.length
             ? "📅 **Tes contrôles :**\n" + mine.map(([, x]) => `• ${EMO[x.c] || "📝"} ${site.CH[x.c].title} — ${frDate(x.date)} (${dayDiff(today(), x.date) === 0 ? "aujourd'hui" : `dans ${dayDiff(today(), x.date)} j`})`).join("\n") + "\n-# Pour annuler : `/controle chapitre:… dans:0`"
@@ -984,7 +1004,7 @@ module.exports = function makeBot(CFG) {
           if (!r.ok) return i.editReply(`⚠️ Il me manque des permissions : **${r.miss.join(", ")}**.\nRé-autorise le bot avec ce lien (rien n'est supprimé, ça met juste à jour ses droits) :\n${addBotUrl()}`);
           return i.editReply(`✅ Serveur prêt.${r.created.length ? "\nCréé : " + r.created.join(", ") : "\nTout existait déjà : messages d'accueil, classement et défi remis à jour."}` + (r.miss.length ? `\n⚠️ Permissions encore manquantes : ${r.miss.join(", ")}` : ""));
         }
-        if (n === "site") return i.reply({ flags: scope(i, []).eph ? MessageFlags.Ephemeral : undefined, embeds: [new EmbedBuilder().setColor(0x2450c8).setTitle("📚 Masterclass Maths 1re").setDescription(`Tout le programme de spécialité maths de Première : 164 leçons en vidéo, QCM, problèmes corrigés, labos interactifs, entraînement infini, DS blancs.\n\n🔗 **Lie ton compte Discord** sur le site pour sauvegarder ta progression, gagner des rôles de niveau et apparaître au \`/classement\`.`)], components: [siteRow()] });
+        if (n === "site") return i.reply({ flags: scope(i, []).eph ? MessageFlags.Ephemeral : undefined, embeds: [new EmbedBuilder().setColor(0x2450c8).setTitle("📚 Masterclass Maths 1re").setDescription(`Tout le programme de spécialité maths de **Première** et de **Terminale** : plus de 360 leçons en vidéo, QCM, problèmes corrigés, labos interactifs, entraînement infini, DS blancs. Terminale : ${siteUrl}/#tle\n\n🔗 **Lie ton compte Discord** sur le site pour sauvegarder ta progression, gagner des rôles de niveau et apparaître au \`/classement\`.`)], components: [siteRow()] });
         if (n === "aide") return i.reply({ flags: MessageFlags.Ephemeral, embeds: [new EmbedBuilder().setColor(0x2450c8).setTitle("🤖 Comment ça marche").setDescription([
           "`/exercice` — un exercice corrigé, nouveau à chaque fois (choisis un chapitre et un thème si tu veux).",
           "`/page` — une fiche d'exercices corrigés sur le thème de ton choix (ou demande-le au Prof IA : il te la crée).",
@@ -1158,6 +1178,7 @@ module.exports = function makeBot(CFG) {
       const chapters = th.appliedTags.map(tagName).map(nm => site.ORDER.find(k => SHORT[k] === nm)).filter(Boolean);
       const lines = ["Merci pour ta question ! Quelqu'un va venir t'aider. En attendant :", ""];
       if (chapters.length) for (const c of chapters) lines.push(`${EMO[c]} **${site.CH[c].title}** — [revoir le cours](${siteUrl}/#c-${c}) · entraîne-toi avec \`/exercice chapitre:${cut(site.CH[c].title, 100)}\``);
+      else if (th.appliedTags.map(tagName).includes("Terminale")) lines.push(`🎓 Tous les cours de Terminale sont sur ${siteUrl}/#tle — et le Prof IA connaît tout le programme.`);
       else lines.push(`📚 Le cours complet est sur ${siteUrl} — ajoute le **tag du chapitre** à ton post, ça aide les autres à te répondre.`);
       lines.push("", "✍️ Pense à écrire **l'énoncé** et **ce que tu as déjà essayé** (une photo de ton brouillon, c'est parfait).", "Quand c'est réglé, clique sur le bouton ci-dessous.");
       const row = new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId("r:" + th.id).setLabel("C'est résolu").setEmoji("✅").setStyle(ButtonStyle.Success));

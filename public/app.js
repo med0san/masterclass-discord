@@ -2,15 +2,19 @@
 (function () {
   const { norm, tex, math, fx } = M;
   // texte riche : échappement + blocs de code ```...``` + code en ligne `...` (les $...$ sont rendus ensuite par KaTeX)
-  const esc = s => M.esc(s).replace(/```\n?([\s\S]*?)```/g, (m, c) => `<pre class="code">${c.replace(/\n$/, "")}</pre>`).replace(/`([^`\n]+)`/g, "<code>$1</code>");
+  const esc = s => M.esc(s).replace(/```\n?([\s\S]*?)```/g, (m, c) => `<pre class="code">${c.replace(/\n$/, "")}</pre>`).replace(/`([^`\n]+)`/g, "<code>$1</code>").replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>");
   const CH = window.CH || {};
-  const ORDER = ["second", "suitesgen", "suitesag", "derloc", "derglob", "exp", "trigo", "ps", "georep", "proba", "va"].filter(k => CH[k]);
+  const ORDER1 = ["second", "suitesgen", "suitesag", "derloc", "derglob", "exp", "trigo", "ps", "georep", "proba", "va"].filter(k => CH[k]);
+  const ORDERT = ["trec", "tsuites", "tdenom", "tvect", "tps", "tparam", "tlim", "tcont", "tconv", "tln", "tprim", "tint", "tdiff", "ttrig", "tbinom", "tlgn"].filter(k => CH[k]);
+  const ALL = ORDER1.concat(ORDERT);
+  const LV = c => ORDERT.includes(c) ? "tle" : "1re";
+  const ORD = lv => ((lv || S.lvl) === "tle" ? ORDERT : ORDER1);
   const GENS = window.GENS || {}, LABS = window.LABS || {};
   const app = document.getElementById("app");
 
   /* ================= ÉTAT & PROGRESSION ================= */
   const KEY = "m1re_master_v1";
-  const DEF = () => ({ les: {}, err: {}, last: null, days: [], gym: { ok: 0, tot: 0, stk: 0, best: 0 }, auto: { th: {}, best: 0, runs: 0 }, ds: {}, exam: { best: null } });
+  const DEF = () => ({ les: {}, err: {}, last: null, days: [], gym: { ok: 0, tot: 0, stk: 0, best: 0 }, auto: { th: {}, best: 0, runs: 0 }, ds: {}, exam: { best: null }, examT: { best: null }, lvl: "1re" });
   let S = DEF();
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) S = Object.assign(DEF(), s); } catch (e) {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (window.APP_HOOK) try { window.APP_HOOK.saved(); } catch (e) {} };
@@ -29,9 +33,11 @@
     if (o.w) s++; if (o.q && l.qcm.every((_, i) => o.q[i] === true)) s++; if (o.pb) s++; return s;
   }
   function chProg(c) { const n = CH[c].lessons.length; let st = 0, done = 0, seen = 0; for (let i = 1; i <= n; i++) { const x = stars(c, i); st += x; if (x === 3) done++; if (x) seen++; } return { pct: Math.round(st / (3 * n) * 100), done, n, seen }; }
-  function totals() {
+  // progression : celle du niveau affiché (1re ou Terminale) ; XP : tout compte, les deux niveaux
+  function totals(lv) {
     let n = 0, st = 0, done = 0, qok = 0, pb = 0;
-    ORDER.forEach(c => CH[c].lessons.forEach((l, i) => { n++; const x = stars(c, i + 1); st += x; if (x === 3) done++; const o = LS(c, i + 1); if (o.q) qok += o.q.filter(v => v === true).length; if (o.pb) pb++; }));
+    ORD(lv).forEach(c => CH[c].lessons.forEach((l, i) => { n++; const x = stars(c, i + 1); st += x; if (x === 3) done++; }));
+    ALL.forEach(c => CH[c].lessons.forEach((l, i) => { const o = LS(c, i + 1); if (o.q) qok += o.q.filter(v => v === true).length; if (o.pb) pb++; }));
     const w = Object.values(S.les).filter(o => o.w).length;
     const xp = w * 20 + qok * 15 + pb * 80 + S.gym.ok * 5 + Object.values(S.auto.th).reduce((a, t) => a + t.ok, 0) * 5 + Object.values(S.ds).reduce((a, v) => a + Math.round(v * 5), 0);
     return { n, pct: n ? Math.round(st / (3 * n) * 100) : 0, done, qok, pb, xp };
@@ -40,7 +46,9 @@
   const starHTML = k => `<span class="stars" aria-label="${k} étoile(s) sur 3">${[0, 1, 2].map(i => `<span class="${i < k ? "on" : ""}">★</span>`).join("")}</span>`;
 
   /* ================= COULEURS & ICÔNES ================= */
-  const COL = { second: "#2450c8", suitesgen: "#0e7c86", suitesag: "#0b8a5f", derloc: "#c2410c", derglob: "#b4235a", exp: "#5b47c9", trigo: "#0369a1", ps: "#7a3fb8", georep: "#a16207", proba: "#be123c", va: "#4d7c0f", auto: "#334155" };
+  const COL = { second: "#2450c8", suitesgen: "#0e7c86", suitesag: "#0b8a5f", derloc: "#c2410c", derglob: "#b4235a", exp: "#5b47c9", trigo: "#0369a1", ps: "#7a3fb8", georep: "#a16207", proba: "#be123c", va: "#4d7c0f", auto: "#334155",
+    trec: "#1d4ed8", tsuites: "#0f766e", tdenom: "#9333ea", tvect: "#b45309", tps: "#7c3aed", tparam: "#a16207", tlim: "#be185d", tcont: "#0e7490", tconv: "#c2410c",
+    tln: "#4338ca", tprim: "#15803d", tint: "#0369a1", tdiff: "#b91c1c", ttrig: "#0891b2", tbinom: "#be123c", tlgn: "#4d7c0f" };
   const ICO = {
     second: '<path d="M8 10 Q32 74 56 10" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><circle cx="32" cy="42" r="5" fill="currentColor"/>',
     suitesgen: '<g fill="currentColor"><circle cx="10" cy="48" r="5"/><circle cx="22" cy="38" r="5"/><circle cx="34" cy="31" r="5"/><circle cx="46" cy="26" r="5"/><circle cx="56" cy="23" r="5"/></g>',
@@ -54,6 +62,22 @@
     proba: '<path d="M10 32 L30 16 M10 32 L30 48 M30 16 L54 9 M30 16 L54 23 M30 48 L54 41 M30 48 L54 55" stroke="currentColor" stroke-width="4" stroke-linecap="round" fill="none"/><circle cx="10" cy="32" r="5" fill="currentColor"/>',
     va: '<g fill="currentColor"><rect x="8" y="34" width="9" height="22" rx="2"/><rect x="22" y="18" width="9" height="38" rx="2"/><rect x="36" y="26" width="9" height="30" rx="2"/><rect x="50" y="42" width="9" height="14" rx="2"/></g>',
     auto: '<circle cx="32" cy="36" r="20" fill="none" stroke="currentColor" stroke-width="4.5"/><path d="M32 36 L42 26" stroke="currentColor" stroke-width="4.5" stroke-linecap="round"/><path d="M26 8h12" stroke="currentColor" stroke-width="5" stroke-linecap="round"/>',
+    trec: '<g fill="currentColor"><rect x="6" y="18" width="9" height="34" rx="2" transform="rotate(-18 10 52)"/><rect x="21" y="18" width="9" height="34" rx="2" transform="rotate(-10 25 52)"/><rect x="36" y="18" width="9" height="34" rx="2"/><rect x="50" y="18" width="9" height="34" rx="2" opacity=".55"/></g>',
+    tsuites: '<path d="M6 16H58" stroke="currentColor" stroke-width="3" stroke-dasharray="5 4" opacity=".7"/><g fill="currentColor"><circle cx="10" cy="54" r="4.5"/><circle cx="20" cy="38" r="4.5"/><circle cx="30" cy="28" r="4.5"/><circle cx="40" cy="22" r="4.5"/><circle cx="50" cy="19" r="4.5"/></g>',
+    tdenom: '<g fill="currentColor"><circle cx="14" cy="14" r="6"/><circle cx="32" cy="14" r="6"/><circle cx="50" cy="14" r="6"/><circle cx="14" cy="32" r="6"/><circle cx="32" cy="32" r="6" opacity=".5"/><circle cx="50" cy="32" r="6"/><circle cx="14" cy="50" r="6" opacity=".5"/><circle cx="32" cy="50" r="6"/><circle cx="50" cy="50" r="6" opacity=".5"/></g>',
+    tvect: '<path d="M12 24 L32 12 L54 22 L54 46 L34 58 L12 48Z M12 24 L34 34 L54 22 M34 34 V58" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/>',
+    tps: '<path d="M10 52 H54 M10 52 V10 M10 52 L30 36" stroke="currentColor" stroke-width="4.5" stroke-linecap="round" fill="none"/><path d="M10 42 H20 V52" fill="none" stroke="currentColor" stroke-width="3"/>',
+    tparam: '<path d="M6 44 L26 24 H58 L38 44Z" fill="none" stroke="currentColor" stroke-width="4" stroke-linejoin="round"/><path d="M32 6 V58" stroke="currentColor" stroke-width="4.5" stroke-linecap="round"/><circle cx="32" cy="34" r="5" fill="currentColor"/>',
+    tlim: '<path d="M6 30 H58" stroke="currentColor" stroke-width="3" stroke-dasharray="5 4" opacity=".7"/><path d="M8 58 C14 36 26 32 58 31" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M44 6 V58" stroke="currentColor" stroke-width="3" stroke-dasharray="5 4" opacity=".5"/>',
+    tcont: '<path d="M6 50 C18 50 22 14 34 20 S46 40 58 12" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M6 32 H58" stroke="currentColor" stroke-width="3" stroke-dasharray="5 4" opacity=".7"/><circle cx="25" cy="32" r="5" fill="currentColor"/>',
+    tconv: '<path d="M8 12 Q32 76 56 12" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M14 30 L50 30" stroke="currentColor" stroke-width="3" opacity=".7"/>',
+    tln: '<path d="M14 60 C16 30 26 24 58 16" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M6 44 H58 M14 6 V60" stroke="currentColor" stroke-width="2.5" opacity=".6"/>',
+    tprim: '<path d="M38 8 C30 8 30 16 30 24 V40 C30 48 30 56 22 56" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><circle cx="48" cy="44" r="4" fill="currentColor"/>',
+    tint: '<path d="M10 54 V36 C22 24 34 20 54 14 V54Z" fill="currentColor" opacity=".35"/><path d="M6 54 H58 M10 36 C22 24 34 20 54 14" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round"/>',
+    tdiff: '<g stroke="currentColor" stroke-width="4" stroke-linecap="round"><path d="M8 48 l8 -4 M24 44 l8 -6 M40 36 l8 -9 M8 30 l8 -2 M24 26 l8 -3 M40 20 l8 -5"/></g><path d="M6 56 C26 50 40 36 58 8" fill="none" stroke="currentColor" stroke-width="3" opacity=".6"/>',
+    ttrig: '<path d="M4 32 C12 8 20 8 28 32 S44 56 52 32 S60 20 62 22" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><path d="M4 32 H60" stroke="currentColor" stroke-width="2.5" opacity=".6"/>',
+    tbinom: '<g fill="currentColor"><rect x="6" y="48" width="7" height="8" rx="1"/><rect x="15" y="36" width="7" height="20" rx="1"/><rect x="24" y="20" width="7" height="36" rx="1"/><rect x="33" y="14" width="7" height="42" rx="1"/><rect x="42" y="28" width="7" height="28" rx="1"/><rect x="51" y="44" width="7" height="12" rx="1"/></g>',
+    tlgn: '<path d="M6 12 C18 50 26 22 34 36 S48 30 58 32" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round"/><path d="M6 32 H58" stroke="currentColor" stroke-width="3" stroke-dasharray="5 4" opacity=".7"/>',
     exam: '<rect x="12" y="8" width="40" height="50" rx="5" fill="none" stroke="currentColor" stroke-width="4.5"/><path d="M20 22h24M20 32h24M20 42h14" stroke="currentColor" stroke-width="4" stroke-linecap="round"/>',
     err: '<circle cx="32" cy="32" r="22" fill="none" stroke="currentColor" stroke-width="4.5"/><path d="M32 20v15" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><circle cx="32" cy="44" r="3.5" fill="currentColor"/>'
   };
@@ -76,19 +100,21 @@
     if (h === "auto") return viewAuto();
     if (h === "erreurs") return viewErr();
     if (h === "exam") return viewExam();
-    if (p[0] === "c" && CH[p[1]]) { const c = p[1], sub = p[2]; if (!sub) return viewChapter(c, "lessons"); if (/^\d+$/.test(sub) && CH[c].lessons[+sub - 1]) return viewLesson(c, +sub); return viewChapter(c, sub); }
+    if (h === "1re" || h === "tle" || h === "terminale" || h === "premiere") { setLvl(h === "tle" || h === "terminale" ? "tle" : "1re"); return viewHome(); }
+    if (p[0] === "c" && CH[p[1]]) { const c = p[1], sub = p[2]; setLvl(LV(c)); if (!sub) return viewChapter(c, "lessons"); if (/^\d+$/.test(sub) && CH[c].lessons[+sub - 1]) return viewLesson(c, +sub); return viewChapter(c, sub); }
     viewHome();
   }
   window.addEventListener("hashchange", route);
+  function setLvl(lv) { if (S.lvl !== lv) { S.lvl = lv; save(); } }
 
   /* ================= RECHERCHE ================= */
-  const IDX = []; ORDER.forEach(c => { IDX.push({ c, n: 0, t: CH[c].title, k: norm(CH[c].title + " " + (CH[c].short || "")) }); CH[c].lessons.forEach((l, i) => IDX.push({ c, n: i + 1, t: l.t, k: norm(l.t + " " + CH[c].title + " " + (l.kw || "")) })); });
+  const IDX = []; ALL.forEach(c => { const lv = LV(c) === "tle" ? " terminale tle" : " premiere 1re"; IDX.push({ c, n: 0, t: CH[c].title, k: norm(CH[c].title + " " + (CH[c].short || "") + lv) }); CH[c].lessons.forEach((l, i) => IDX.push({ c, n: i + 1, t: l.t, k: norm(l.t + " " + CH[c].title + " " + (l.kw || "") + lv) })); });
   const qin = document.getElementById("q"), res = document.getElementById("res");
   function hideRes() { res.hidden = true; }
   qin.addEventListener("input", () => {
     const ws = norm(qin.value).split(/\s+/).filter(w => w.length > 1); if (!ws.length) return hideRes();
     const r = IDX.filter(x => ws.every(w => x.k.includes(w))).slice(0, 12);
-    res.innerHTML = r.length ? r.map(x => `<a href="#c-${x.c}${x.n ? "-" + x.n : ""}">${esc(x.t)}<small>${x.n ? esc(CH[x.c].title) + " · leçon " + x.n : "Chapitre"}</small></a>`).join("") : '<a>Aucune leçon trouvée</a>';
+    res.innerHTML = r.length ? r.map(x => `<a href="#c-${x.c}${x.n ? "-" + x.n : ""}">${esc(x.t)}<small>${LV(x.c) === "tle" ? "Terminale · " : "1re · "}${x.n ? esc(CH[x.c].title) + " · leçon " + x.n : "Chapitre"}</small></a>`).join("") : '<a>Aucune leçon trouvée</a>';
     res.hidden = false;
   });
   res.addEventListener("click", e => { if (e.target.closest("a[href]")) { qin.value = ""; hideRes(); } });
@@ -98,37 +124,41 @@
   /* ================= ACCUEIL ================= */
 const DECO = '<svg class="deco" viewBox="0 0 420 170" aria-hidden="true"><defs><pattern id="hg" width="14" height="14" patternUnits="userSpaceOnUse"><path d="M14 0H0V14" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="1"/></pattern></defs><rect width="420" height="170" fill="url(#hg)"/><path d="M0 150H420M110 0V170" stroke="rgba(255,255,255,.45)" stroke-width="1.5"/><path d="M28 10 Q110 290 192 10" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/><path d="M40 150 L190 40" stroke="#ffd166" stroke-width="2.5" stroke-dasharray="7 6"/><circle cx="110" cy="150" r="6" fill="#ff7d86" stroke="#fff" stroke-width="2"/><circle cx="312" cy="86" r="58" fill="none" stroke="#fff" stroke-width="3"/><path d="M312 86 L353 45" stroke="#fff" stroke-width="3"/><path d="M353 45 V86" stroke="#ffd166" stroke-width="2.5" stroke-dasharray="5 4"/><path d="M312 86 H353" stroke="#ff7d86" stroke-width="4"/><circle cx="353" cy="45" r="6" fill="#ffd166" stroke="#fff" stroke-width="2"/></svg>';
   function viewHome() {
-    const t = totals(); const nErr = Object.keys(S.err).length;
-    const last = S.last && CH[S.last.c] && CH[S.last.c].lessons[S.last.n - 1] ? S.last : null;
-    const nq = ORDER.reduce((a, c) => a + CH[c].lessons.reduce((b, l) => b + l.qcm.length, 0), 0);
-    let h = `<section class="hero"><div class="card"><span class="chip">Première spécialité · programme complet</span>
-      <h1 style="margin-top:12px">Comprendre chaque leçon, puis la réussir en DS</h1>
-      <p class="lead">${ORDER.length} chapitres, ${t.n} leçons avec leur vidéo, ${nq} QCM, ${t.n} problèmes corrigés pas à pas, des figures à manipuler et des exercices qui ne s'épuisent jamais.</p>
+    const tle = S.lvl === "tle", O = ORD(), t = totals(); const nErr = Object.values(S.err).filter(e => CH[e.c] && LV(e.c) === S.lvl).length;
+    const last = S.last && CH[S.last.c] && LV(S.last.c) === S.lvl && CH[S.last.c].lessons[S.last.n - 1] ? S.last : null;
+    const nq = O.reduce((a, c) => a + CH[c].lessons.reduce((b, l) => b + l.qcm.length, 0), 0);
+    const nv = O.reduce((a, c) => a + CH[c].lessons.filter(l => l.v).length, 0);
+    const first = O[0], ex = tle ? S.examT : S.exam;
+    const sw = `<nav class="lvl" aria-label="Niveau"><a href="#1re" ${tle ? "" : 'aria-current="page"'}>Première</a><a href="#tle" ${tle ? 'aria-current="page"' : ""}>Terminale</a></nav>`;
+    let h = sw + `<section class="hero"><div class="card"><span class="chip">${tle ? "Terminale spécialité · programme du bac" : "Première spécialité · programme complet"}</span>
+      <h1 style="margin-top:12px">${tle ? "Réussir le bac de maths, une leçon après l'autre" : "Comprendre chaque leçon, puis la réussir en DS"}</h1>
+      <p class="lead">${O.length} chapitres, ${t.n} leçons ${nv === t.n ? "avec leur vidéo" : "dont " + nv + " avec vidéo"}, ${nq} QCM, ${t.n} problèmes corrigés pas à pas${tle ? ", une fiche et un DS blanc par chapitre et des exercices qui ne s'épuisent jamais." : ", des figures à manipuler et des exercices qui ne s'épuisent jamais."}</p>
       <div class="kpis"><div class="kpi"><b>${t.done}/${t.n}</b><span>leçons maîtrisées</span></div><div class="kpi"><b>${t.qok}</b><span>QCM réussis</span></div><div class="kpi"><b>${streak()}</b><span>jour(s) d'affilée</span></div><div class="kpi"><b>${t.xp}</b><span>points d'XP</span></div></div></div>
       <div class="cont">${last ? `<span class="small">Reprendre là où tu t'es arrêté</span><h3>${esc(CH[last.c].lessons[last.n - 1].t)}</h3><span class="small">${esc(CH[last.c].title)} · leçon ${last.n}</span><div><a class="btn w" href="#c-${last.c}-${last.n}">Continuer la leçon</a></div>`
-        : `<span class="small">Par où commencer ?</span><h3>Le second degré, premier chapitre de l'année</h3><span class="small">Chaque leçon : une vidéo, l'essentiel, un exemple corrigé, 2 QCM et un problème type DS.</span><div><a class="btn w" href="#c-second-1">Commencer la leçon 1</a></div>`}
-        <div class="row" style="margin-top:6px"><a class="btn w" style="background:rgba(255,255,255,.16);color:#fff" href="#auto">Automatismes</a><a class="btn w" style="background:rgba(255,255,255,.16);color:#fff" href="#exam">Examen blanc</a><a class="btn w" style="background:rgba(255,255,255,.16);color:#fff" href="#erreurs">Mes erreurs (${nErr})</a></div>${DECO}</div></section>
-      <h2 class="t" style="margin:30px 0 14px;font-size:26px">Les chapitres</h2><div class="chgrid">`;
-    ORDER.forEach((c, i) => {
+        : first ? `<span class="small">Par où commencer ?</span><h3>${tle ? "La récurrence, premier chapitre de Terminale" : "Le second degré, premier chapitre de l'année"}</h3><span class="small">Chaque leçon : une vidéo, l'essentiel, un exemple corrigé, 2 QCM et un problème type ${tle ? "bac" : "DS"}.</span><div><a class="btn w" href="#c-${first}-1">Commencer la leçon 1</a></div>` : ""}
+        <div class="row" style="margin-top:6px">${tle ? "" : '<a class="btn w" style="background:rgba(255,255,255,.16);color:#fff" href="#auto">Automatismes</a>'}<a class="btn w" style="background:rgba(255,255,255,.16);color:#fff" href="#exam">${tle ? "Bac blanc" : "Examen blanc"}</a><a class="btn w" style="background:rgba(255,255,255,.16);color:#fff" href="#erreurs">Mes erreurs (${nErr})</a></div>${DECO}</div></section>
+      <h2 class="t" style="margin:30px 0 14px;font-size:26px">Les chapitres${tle ? " de Terminale" : ""}</h2><div class="chgrid">`;
+    O.forEach((c, i) => {
       const p = chProg(c), C = CH[c];
       h += `<a class="chc" style="${cvar(c)}" href="#c-${c}"><div class="row between"><div class="ic">${icon(c)}</div><span class="chip n">Chapitre ${i + 1}</span></div><h3>${esc(C.title)}</h3><p>${esc(C.tag || "")}</p><div class="bar"><i style="width:${p.pct}%"></i></div><div class="meta"><span>${p.done}/${p.n} leçons maîtrisées</span><span>${p.pct} %</span></div></a>`;
     });
-    h += `</div><h2 class="t" style="margin:30px 0 14px;font-size:26px">Préparer l'épreuve</h2><div class="chgrid">
-      <a class="chc" style="${cvar("auto")}" href="#auto"><div class="ic">${icon("auto")}</div><h3>Coach d'automatismes</h3><p>Les 18 thèmes de l'épreuve anticipée, sans calculatrice : séries de 10 questions courtes, ciblées sur tes points faibles.</p><div class="meta"><span>Meilleur score</span><span>${S.auto.best}/10</span></div></a>
-      <a class="chc" style="${cvar("proba")}" href="#exam"><div class="ic">${icon("exam")}</div><h3>Examen blanc général</h3><p>22 questions tirées de tous les chapitres, notées sur 20, avec chrono et correction détaillée.</p><div class="meta"><span>Meilleure note</span><span>${S.exam.best == null ? "—" : fx(S.exam.best) + "/20"}</span></div></a>
+    if (!O.length) h += `<div class="card empty">Les chapitres arrivent très bientôt.</div>`;
+    h += `</div><h2 class="t" style="margin:30px 0 14px;font-size:26px">${tle ? "Préparer le bac" : "Préparer l'épreuve"}</h2><div class="chgrid">
+      ${tle ? "" : `<a class="chc" style="${cvar("auto")}" href="#auto"><div class="ic">${icon("auto")}</div><h3>Coach d'automatismes</h3><p>Les 18 thèmes de l'épreuve anticipée, sans calculatrice : séries de 10 questions courtes, ciblées sur tes points faibles.</p><div class="meta"><span>Meilleur score</span><span>${S.auto.best}/10</span></div></a>`}
+      <a class="chc" style="${cvar("proba")}" href="#exam"><div class="ic">${icon("exam")}</div><h3>${tle ? "Bac blanc" : "Examen blanc général"}</h3><p>${tle ? "Deux questions par chapitre de Terminale, notées sur 20, avec chrono et correction détaillée." : "22 questions tirées de tous les chapitres, notées sur 20, avec chrono et correction détaillée."}</p><div class="meta"><span>Meilleure note</span><span>${ex.best == null ? "—" : fx(ex.best) + "/20"}</span></div></a>
       <a class="chc" style="${cvar("derloc")}" href="#erreurs"><div class="ic">${icon("err")}</div><h3>Mes erreurs à revoir</h3><p>Chaque QCM raté est gardé ici jusqu'à ce que tu le réussisses. Le meilleur endroit pour progresser vite.</p><div class="meta"><span>À revoir</span><span>${nErr}</span></div></a></div>`;
-    mount(h, "second");
+    mount(h, tle ? (O[0] || "second") : "second");
   }
 
   /* ================= CHAPITRE ================= */
   function tabs(c, cur) {
-    const T = [["lessons", "Leçons"], ["lab", "Labo interactif"], ["gym", "Entraînement infini"], ["fiche", "Fiche de révision"], ["ds", "DS blanc /20"]];
+    const T = [["lessons", "Leçons"], ["lab", "Labo interactif"], ["gym", "Entraînement infini"], ["fiche", "Fiche de révision"], ["ds", "DS blanc /20"]].filter(([k]) => k !== "lab" || (CH[c].lab && LABS[CH[c].lab]));
     return `<nav class="ctabs" aria-label="Sections du chapitre">${T.map(([k, v]) => `<a href="#c-${c}${k === "lessons" ? "" : "-" + k}" ${k === cur ? 'aria-current="page"' : ""}>${v}</a>`).join("")}</nav>`;
   }
   function firstTodo(c) { const L = CH[c].lessons; for (let i = 1; i <= L.length; i++) if (stars(c, i) < 3) return i; return 1; }
   function viewChapter(c, sub) {
     const C = CH[c], p = chProg(c), ft = firstTodo(c);
-    let h = `<div class="stack"><section class="band"><div><span class="chip" style="background:rgba(255,255,255,.18);color:#fff">Chapitre ${ORDER.indexOf(c) + 1} · ${C.lessons.length} leçons</span>
+    let h = `<div class="stack"><section class="band"><div><span class="chip" style="background:rgba(255,255,255,.18);color:#fff">${LV(c) === "tle" ? "Terminale · " : ""}Chapitre ${ORD(LV(c)).indexOf(c) + 1} · ${C.lessons.length} leçons</span>
       <h2 style="margin-top:10px">${esc(C.title)}</h2><p>${esc(C.intro || "")}</p><div class="bar"><i style="width:${p.pct}%"></i></div>
       <div class="row" style="margin-top:14px"><a class="btn w" href="#c-${c}-${ft}">${p.seen ? "Reprendre à la leçon " + ft : "Commencer la leçon 1"}</a><span style="opacity:.9;font-size:14px">${p.done}/${p.n} maîtrisées · ${p.pct} %</span></div></div><div class="ic">${iconW(c)}</div></section>${tabs(c, sub)}`;
     if (sub === "lab") h += labHTML(c);
@@ -221,7 +251,7 @@ const DECO = '<svg class="deco" viewBox="0 0 420 170" aria-hidden="true"><defs><
       <div class="stack"><div class="card"><h3 class="sec">Formules et repères</h3>${l.f.map(x => `<div class="fm">${tex(x)}</div>`).join("")}</div>
       <div class="trap"><h3>Le piège classique en DS</h3><p>${esc(l.trap)}</p></div></div></div>
       <div class="card exm"><span class="hand">Exemple corrigé</span><p style="font-weight:700;margin:6px 0 0">${esc(l.ex.q)}</p><div id="exs">${stepsHTML(l)}</div></div>
-      <div id="exo">${open ? exoHTML(c, n) : `<div class="gate"><h3>À toi de jouer</h3><p>2 QCM pour vérifier le cours, puis un problème type DS corrigé étape par étape.</p><button class="btn w" data-act="open">J'ai vu la vidéo — passer aux exercices</button></div>`}</div>
+      <div id="exo">${open ? exoHTML(c, n) : `<div class="gate"><h3>À toi de jouer</h3><p>2 QCM pour vérifier le cours, puis un problème type DS corrigé étape par étape.</p><button class="btn w" data-act="open">${l.v ? "J'ai vu la vidéo" : "J'ai lu le cours"} — passer aux exercices</button></div>`}</div>
       </div></div>`;
     mount(h, c);
     const markW = () => { if (!LW(c, n).w) { LW(c, n).w = 1; save(); hud(); } };
@@ -339,8 +369,9 @@ const DECO = '<svg class="deco" viewBox="0 0 420 170" aria-hidden="true"><defs><
   function viewExam() {
     mount(`<div class="stack"><div id="exam"></div></div>`, "proba");
     const build = () => {
-      const Q = []; ORDER.forEach(c => M.shuffle(CH[c].ds || []).slice(0, 2).forEach(q => Q.push(Object.assign({}, q, { from: CH[c].short || CH[c].title, pt: 1 }))));
-      quizMount(document.getElementById("exam"), Q, { kicker: "Examen blanc général", title: "Toute l'année de Première", min: 60, done: note => { S.exam.best = Math.max(S.exam.best || 0, note); }, again: build });
+      const tle = S.lvl === "tle", Q = []; ORD().forEach(c => M.shuffle(CH[c].ds || []).slice(0, 2).forEach(q => Q.push(Object.assign({}, q, { from: CH[c].short || CH[c].title, pt: 1 }))));
+      const ex = tle ? (S.examT || (S.examT = { best: null })) : S.exam;
+      quizMount(document.getElementById("exam"), Q, { kicker: tle ? "Bac blanc" : "Examen blanc général", title: tle ? "Toute l'année de Terminale" : "Toute l'année de Première", min: tle ? 80 : 60, done: note => { ex.best = Math.max(ex.best || 0, note); }, again: build });
     };
     build();
   }
@@ -350,7 +381,7 @@ const DECO = '<svg class="deco" viewBox="0 0 420 170" aria-hidden="true"><defs><
     const E = Object.values(S.err).filter(e => CH[e.c] && CH[e.c].lessons[e.n - 1]).sort((a, b) => b.t - a.t);
     let h = `<div class="stack"><section class="band" style="background:#c2410c"><div><h2>Mes erreurs à revoir</h2><p>Chaque QCM raté reste ici tant que tu ne l'as pas réussi. Revois la leçon, puis retente la question : elle disparaîtra.</p></div><div class="ic">${iconW("err")}</div></section>`;
     if (!E.length) h += `<div class="card empty"><h3>Rien à revoir pour l'instant</h3><p>Fais les QCM des leçons : tes erreurs s'afficheront ici.</p><a class="btn" href="#home">Retour aux chapitres</a></div>`;
-    else ORDER.forEach(c => { const L = E.filter(e => e.c === c); if (!L.length) return;
+    else ALL.forEach(c => { const L = E.filter(e => e.c === c); if (!L.length) return;
       h += `<div class="card" style="${cvar(c)}"><h3 class="sec">${esc(CH[c].title)} · ${L.length}</h3>${L.map(e => { const l = CH[c].lessons[e.n - 1], q = l.qcm[e.i]; return `<a class="lrow" href="#c-${c}-${e.n}"><span class="num w">${e.n}</span><span><b>${esc(l.t)}</b><br><span class="small">${esc(q.q)}</span></span><span class="chip">Revoir ›</span></a>`; }).join("")}</div>`; });
     mount(h + "</div>", "derloc");
   }
@@ -415,7 +446,7 @@ const DECO = '<svg class="deco" viewBox="0 0 420 170" aria-hidden="true"><defs><
   }
 
   /* ================= API pour les modules (compte Discord) ================= */
-  window.APP = { get: () => S, set(s) { S = Object.assign(DEF(), s || {}); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} route(); }, totals, streak, chProg, stars, mount, esc, hud, route, ORDER, CH, COL, cvar, icon };
+  window.APP = { get: () => S, set(s) { S = Object.assign(DEF(), s || {}); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} route(); }, totals, streak, chProg, stars, mount, esc, hud, route, ORDER: ORDER1, ORDERT, ALL, ORD, LV, CH, COL, cvar, icon };
 
   /* ================= DÉMARRAGE ================= */
   route();

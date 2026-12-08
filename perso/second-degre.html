@@ -17,13 +17,32 @@ h1{font-size:28px;line-height:1.2;margin:4px 0 6px}h2{font-size:21px;margin:0 0 
 .warn{border-left:4px solid #d97706;background:#fff8eb;border-radius:0 10px 10px 0;padding:10px 14px;margin:10px 0}
 table.t{border-collapse:collapse;margin:8px 0;font-size:15px}table.t td{border:1px solid #9aa3b5;padding:6px 10px;text-align:center}table.t td:first-child{font-weight:700;background:#f3f5fa}
 details{border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:10px 0;background:#fafbfd}summary{cursor:pointer;font-weight:700;color:var(--blue)}
+.vid{margin:12px 0}.vid .th{position:relative;display:block;width:100%;aspect-ratio:16/9;border:0;padding:0;border-radius:12px;overflow:hidden;cursor:pointer;background:#000}
+.vid .th img{width:100%;height:100%;object-fit:cover;display:block;opacity:.9}.vid .th b{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:68px;height:48px;border-radius:12px;background:#e11d2a;color:#fff;font-size:24px;display:flex;align-items:center;justify-content:center}
+.vid iframe{width:100%;aspect-ratio:16/9;border:0;border-radius:12px;display:block}.vid .cap{display:flex;justify-content:space-between;gap:10px;font-size:14px;color:var(--mut);margin-top:6px}.vid .cap a{color:var(--blue);font-weight:600;text-decoration:none;white-space:nowrap}
+.plan{list-style:none;padding:0;margin:0}.plan li{display:flex;gap:10px;padding:6px 0;border-bottom:1px dashed var(--line)}.plan li b{min-width:58px;color:var(--blue)}.plan a{color:var(--ink)}
 ol li,ul li{margin:4px 0}.small{color:var(--mut);font-size:14px}
-</style></head><body><main>
+</style>
+<script>document.addEventListener("DOMContentLoaded",function(){document.querySelectorAll(".vid").forEach(function(d){var v=d.dataset.v,t=d.dataset.t,n=d.dataset.n;
+d.innerHTML='<button class="th" aria-label="Lire la vidéo : '+t+'"><img loading="lazy" alt="" src="https://i.ytimg.com/vi/'+v+'/hqdefault.jpg"><b>▶</b></button><div class="cap"><span>🎬 '+t+'</span><a href="/#c-second-'+n+'">QCM de la leçon '+n+' ›</a></div>';
+d.querySelector(".th").onclick=function(){this.outerHTML='<iframe src="https://www.youtube-nocookie.com/embed/'+v+'?autoplay=1&rel=0" title="'+t+'" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen></iframe>';};});});</script>
+</head><body><main>
 <a class="back" href="/">← Retour au site</a>
 <h1>Mon cours : polynômes du second degré</h1>
 <p class="sub">Uniquement ce qu'il y a dans ton cahier, remis au propre, avec des exercices dans le même périmètre. Page visible seulement sur ton compte.</p>
 
-<section class="card"><h2>I. Fonction polynôme de degré 2</h2>
+<section class="card"><h2>Ton programme pour ce soir</h2>
+<ul class="plan">
+<li><b>18 h 00</b><span><a href="#s2">Forme canonique</a>, puis <a href="#s3">parabole et variations</a> : 4 vidéos.</span></li>
+<li><b>18 h 50</b><span>Pause de 10 minutes.</span></li>
+<li><b>19 h 00</b><span><a href="#s4">Discriminant et racines</a> : 2 vidéos + l'exemple à refaire seul.</span></li>
+<li><b>20 h 00</b><span>Pause dîner.</span></li>
+<li><b>20 h 40</b><span><a href="#s4c">Forme factorisée</a> et <a href="#s5">tableau de signe</a> : 3 vidéos.</span></li>
+<li><b>21 h 30</b><span><a href="#ent">Les 10 exercices</a>, sans regarder la correction avant d'avoir fini.</span></li>
+<li><b>22 h 15</b><span>Stop, au lit. Demain matin : relis les cadres rouges.</span></li></ul>
+<p class="small">Pour chaque vidéo : regarde-la, relis la partie du cours juste au-dessus, puis fais les QCM de la leçon sur le site (lien sous la vidéo).</p></section>
+
+<section class="card" id="s1"><h2>I. Fonction polynôme de degré 2</h2>
 <p><b>Définition.</b> Une fonction $f$ définie sur $\mathbb R$ est une fonction polynôme du second degré s'il existe trois réels $a$, $b$, $c$ avec $a\neq0$ tels que, pour tout $x\in\mathbb R$ :</p>
 <div class="key">$$f(x)=ax^2+bx+c$$</div>
 <div class="ex"><b>Exemples.</b><ul>
@@ -31,14 +50,15 @@ ol li,ul li{margin:4px 0}.small{color:var(--mut);font-size:14px}
 <li>$g(x)=-6x^2+3-\sqrt x$ : non, à cause de $\sqrt x$.</li>
 <li>$h(x)=-x^2+4$ : oui, avec $a=-1$, $b=0$, $c=4$.</li></ul></div></section>
 
-<section class="card"><h2>II. Forme canonique</h2>
+<section class="card" id="s2"><h2>II. Forme canonique</h2>
 <p>Pour $f(x)=ax^2+bx+c$, il existe deux réels $\alpha$ et $\beta$ tels que :</p>
 <div class="key">$$f(x)=a(x-\alpha)^2+\beta\qquad\text{avec}\qquad \alpha=-\frac{b}{2a}\quad\text{et}\quad\beta=f(\alpha)=\frac{-b^2+4ac}{4a}$$</div>
 <p class="small">La démonstration : on factorise par $a$, on fait apparaître $\left(x+\frac{b}{2a}\right)^2$ puis on retire $\left(\frac{b}{2a}\right)^2$. Le plus simple au contrôle : calcule $\alpha=-\frac{b}{2a}$, puis $\beta=f(\alpha)$.</p>
+<div class="vid" data-v="PxPy7M4i2SI" data-n="1" data-t="Forme canonique d&#39;un polynôme du second degré"></div>
 <div class="ex"><b>Exemple.</b> $f(x)=5x^2+20x+26$.<br>$\alpha=-\dfrac{20}{2\times5}=-2$ et $\beta=f(-2)=20-40+26=6$.<br>Donc $f(x)=5(x+2)^2+6$.</div>
 <div class="warn">⚠️ Dans ton cahier il est écrit $5(x-2)^2+6$ : c'est faux. Comme $\alpha=-2$, on a $x-\alpha=x-(-2)=x+2$.</div></section>
 
-<section class="card"><h2>III. Représentation graphique et variations</h2>
+<section class="card" id="s3"><h2>III. Représentation graphique et variations</h2>
 <p>La courbe de $f$ est une <b>parabole</b> de sommet $S(\alpha\,;\beta)$.</p>
 <ul><li>Si $a>0$ : la parabole est « ouverte vers le haut », le sommet est le point le plus bas : <b>minimum</b> $\beta$.</li>
 <li>Si $a<0$ : elle est « ouverte vers le bas », le sommet est le point le plus haut : <b>maximum</b> $\beta$.</li>
@@ -47,9 +67,10 @@ ol li,ul li{margin:4px 0}.small{color:var(--mut);font-size:14px}
 <table class="t"><tr><td>$x$</td><td>$-\infty$</td><td>$\alpha$</td><td>$+\infty$</td></tr><tr><td>$f$</td><td>↘</td><td>$\beta$ (min)</td><td>↗</td></tr></table>
 <h3>Si $a<0$</h3>
 <table class="t"><tr><td>$x$</td><td>$-\infty$</td><td>$\alpha$</td><td>$+\infty$</td></tr><tr><td>$f$</td><td>↗</td><td>$\beta$ (max)</td><td>↘</td></tr></table>
-<p class="small">Et on a bien $f(\alpha)=a(\alpha-\alpha)^2+\beta=a\times0^2+\beta=\beta$.</p></section>
+<p class="small">Et on a bien $f(\alpha)=a(\alpha-\alpha)^2+\beta=a\times0^2+\beta=\beta$.</p>
+<div class="vid" data-v="rNxwqY7t-uw" data-n="2" data-t="Tableau de variation"></div><div class="vid" data-v="a9ABU0ttO1Q" data-n="3" data-t="Maximum / minimum"></div><div class="vid" data-v="J-XUOotDcCo" data-n="4" data-t="Trouver l&#39;expression par lecture graphique"></div></section>
 
-<section class="card"><h2>IV. Racines d'un polynôme du second degré</h2>
+<section class="card" id="s4"><h2>IV. Racines d'un polynôme du second degré</h2>
 <p><b>Définitions.</b> Une équation du second degré est de la forme $ax^2+bx+c=0$ avec $a\neq0$. Ses solutions sont les <b>racines</b> du polynôme.</p>
 <h3>A. Existence des racines : le discriminant</h3>
 <div class="key">$$\Delta=b^2-4ac$$</div>
@@ -64,11 +85,13 @@ ol li,ul li{margin:4px 0}.small{color:var(--mut);font-size:14px}
 <li>On regarde le signe : $\Delta=324>0$, il y a deux solutions réelles.</li>
 <li>On calcule : $x_1=\dfrac{-12-\sqrt{324}}{2\times3}=\dfrac{-12-18}{6}=-5$ et $x_2=\dfrac{-12+18}{6}=1$.</li>
 <li>On conclut : $S=\{-5\,;1\}$.</li></ol></div>
-<h3>C. Forme factorisée</h3>
+<div class="vid" data-v="pFTLsJzyyKQ" data-n="5" data-t="Résoudre une équation avec le discriminant"></div><div class="vid" data-v="84E3zD-Ne0g" data-n="6" data-t="Discriminant : cas particuliers"></div>
+<h3 id="s4c">C. Forme factorisée</h3>
 <div class="key">Si $\Delta>0$ : $f(x)=a(x-x_1)(x-x_2)$.<br>Si $\Delta=0$ : $f(x)=a(x-x_0)^2$.<br>Si $\Delta<0$ : pas de forme factorisée dans $\mathbb R$.</div>
-<div class="ex"><b>Exemple.</b> $f(x)=3x^2+12x-15$ a pour racines $-5$ et $1$, donc $f(x)=3\big(x-(-5)\big)(x-1)=3(x+5)(x-1)$.</div></section>
+<div class="ex"><b>Exemple.</b> $f(x)=3x^2+12x-15$ a pour racines $-5$ et $1$, donc $f(x)=3\big(x-(-5)\big)(x-1)=3(x+5)(x-1)$.</div>
+<div class="vid" data-v="sQcYhyXJkEs" data-n="12" data-t="Forme factorisée"></div></section>
 
-<section class="card"><h2>V. Tableau de signe</h2>
+<section class="card" id="s5"><h2>V. Tableau de signe</h2>
 <p>Pour $f(x)=ax^2+bx+c$ :</p>
 <h3>Si $\Delta<0$ : $f(x)$ est toujours du signe de $a$</h3>
 <table class="t"><tr><td>$x$</td><td>$-\infty$</td><td></td><td>$+\infty$</td></tr><tr><td>$f(x)$</td><td colspan="3">signe de $a$</td></tr></table>
@@ -77,9 +100,10 @@ ol li,ul li{margin:4px 0}.small{color:var(--mut);font-size:14px}
 <h3>Si $\Delta>0$ : signe de $a$ à l'extérieur des racines, de $-a$ entre</h3>
 <table class="t"><tr><td>$x$</td><td>$-\infty$</td><td>$x_1$</td><td></td><td>$x_2$</td><td>$+\infty$</td></tr><tr><td>$f(x)$</td><td>signe de $a$</td><td>$0$</td><td>signe de $-a$</td><td>$0$</td><td>signe de $a$</td></tr></table>
 <div class="ex"><b>Exemple.</b> $f(x)=3x^2+12x-15$, racines $-5$ et $1$, et $a=3>0$ :
-<table class="t"><tr><td>$x$</td><td>$-\infty$</td><td>$-5$</td><td></td><td>$1$</td><td>$+\infty$</td></tr><tr><td>$f(x)$</td><td>$+$</td><td>$0$</td><td>$-$</td><td>$0$</td><td>$+$</td></tr></table></div></section>
+<table class="t"><tr><td>$x$</td><td>$-\infty$</td><td>$-5$</td><td></td><td>$1$</td><td>$+\infty$</td></tr><tr><td>$f(x)$</td><td>$+$</td><td>$0$</td><td>$-$</td><td>$0$</td><td>$+$</td></tr></table></div>
+<div class="vid" data-v="5rAL7s5bi1k" data-n="13" data-t="Tableau de signe"></div><div class="vid" data-v="4Jvqv8ck7KM" data-n="14" data-t="Résoudre une inéquation (pour l&#39;exercice 9)"></div></section>
 
-<section class="card"><h2>Entraînement (que des choses de ton cours)</h2>
+<section class="card" id="ent"><h2>Entraînement (que des choses de ton cours)</h2>
 <p class="small">Cherche sur une feuille, puis ouvre la correction.</p>
 <details><summary>1. Forme canonique de $f(x)=2x^2-8x+3$, et son sommet.</summary>
 <p>$\alpha=-\dfrac{-8}{2\times2}=2$, $\beta=f(2)=8-16+3=-5$. Donc $f(x)=2(x-2)^2-5$. Sommet $S(2\,;-5)$ ; $a=2>0$ donc c'est un minimum.</p></details>

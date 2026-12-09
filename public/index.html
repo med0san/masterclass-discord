@@ -70,7 +70,7 @@ header{position:sticky;top:0;z-index:40;background:color-mix(in srgb,var(--paper
 .xp{display:flex;align-items:center;gap:10px;font-size:13px;color:var(--mute)}.xp b{color:var(--ink)}
 .bar{height:8px;border-radius:9px;background:var(--line);overflow:hidden}.bar i{display:block;height:100%;background:var(--c);transition:width .5s}
 .xp .bar{width:110px}
-@media(max-width:640px){.subj{display:none}.hd{gap:8px 10px}.brand span{display:none}.xp .bar{width:70px}.srch{flex-basis:100%;max-width:none;order:3}}
+@media(max-width:640px){.subj{order:4;flex-basis:100%}.subj button{flex:1;min-height:38px;font-size:14px}.hd{gap:8px 10px}.brand span{display:none}.xp .bar{width:70px}.srch{flex-basis:100%;max-width:none;order:3}}
 .ibtn{border:1px solid var(--line);background:var(--paper);border-radius:10px;min-height:40px;padding:0 12px;font-size:13px;font-weight:700;text-decoration:none;color:var(--ink);display:inline-flex;align-items:center;gap:6px}
 
 /* ---------- briques ---------- */
@@ -287,15 +287,15 @@ footer{max-width:1360px;margin:auto;padding:0 max(2vw,14px) 40px;color:var(--mut
       <svg viewBox="0 0 40 40" aria-hidden="true"><rect width="40" height="40" rx="10" fill="#2450c8"/><path d="M6 8 Q20 52 34 8" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round"/><circle cx="20" cy="30" r="3" fill="#cf2f3c" stroke="#fff" stroke-width="1.5"/></svg>
       <div><b>Masterclass Maths</b><span>1re et Terminale, de zéro à 20/20</span></div>
     </a>
-    <div class="subj" role="group" aria-label="Matière"><button id="sjm" aria-pressed="true" onclick="location.hash='#1re'">Maths</button><button id="sjp" aria-pressed="false" onclick="location.hash='#phy'">Physique-chimie</button></div>
-<script>addEventListener("hashchange",sj);addEventListener("DOMContentLoaded",sj);function sj(){var p=/^#(phy|physique|c-p[a-z]+)/.test(location.hash)||(!location.hash||location.hash==="#")&&window.APP&&APP.get().lvl==="phy";var m=document.getElementById("sjm"),q=document.getElementById("sjp");if(m){m.setAttribute("aria-pressed",String(!p));q.setAttribute("aria-pressed",String(p));}}</script>
+    <div class="subj" role="group" aria-label="Matière"><button id="sjm" aria-pressed="true" onclick="location.hash='#maths'">Maths</button><button id="sjp" aria-pressed="false" onclick="location.hash='#pc'">Physique-chimie</button></div>
+<script>addEventListener("hashchange",sj);addEventListener("DOMContentLoaded",sj);function sj(){var h=decodeURIComponent(location.hash.slice(1)),A=window.APP,l=A&&A.get().lvl,c=/^c-([a-z0-9]+)/.exec(h),p;if(c&&A)p=/^phy/.test(A.LV(c[1]));else if(/^(phy|phy1|physique|physique-1re|physique-tle|pc)$/.test(h))p=true;else if(/^(1re|tle|terminale|premiere|maths)$/.test(h))p=false;else p=l==="phy"||l==="phy1";var m=document.getElementById("sjm"),q=document.getElementById("sjp");if(m){m.setAttribute("aria-pressed",String(!p));q.setAttribute("aria-pressed",String(p));}}</script>
     <div class="srch"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-4-4"/></svg>
       <input id="q" type="search" placeholder="Chercher une leçon (ex : discriminant, tangente…)" aria-label="Chercher une leçon" autocomplete="off"><div class="res" id="res" hidden></div></div>
     <div class="xp"><span><b id="xpv">0</b> XP</span><div class="bar"><i id="xpb" style="width:0"></i></div><span><b id="pct">0</b> %</span></div>
   </div>
 </header>
 <main id="app" class="wrap"><p class="small">Chargement du cours…</p></main>
-<footer>Cours, exercices et corrigés rédigés pour cette masterclass. Vidéos : chaîne YouTube Galilée (galilee.ac). Ta progression reste dans ce navigateur.</footer>
+<footer>Cours, exercices et corrigés rédigés pour cette masterclass. Vidéos : chaîne YouTube Galilée (galilee.ac) pour les maths, et des chaînes de profs de physique-chimie (Paul Olivier, e-profs, Les Bons Profs…) pour la physique-chimie. Ta progression reste dans ce navigateur.</footer>
 
 <script src="vendor/katex/katex.min.js"></script>
 <script src="vendor/katex/auto-render.min.js"></script>
@@ -306,9 +306,9 @@ footer{max-width:1360px;margin:auto;padding:0 max(2vw,14px) 40px;color:var(--mut
 <script src="data/derglob.js?v=20261208p"></script>
 <script src="data/exp.js?v=20261208p"></script>
 <script src="data/trigo.js?v=20261208p"></script>
-<script src="data/ps.js?v=20261208p"></script>
+<script src="data/ps.js?v=20261209v"></script>
 <script src="data/georep.js?v=20261208p"></script>
-<script src="data/proba.js?v=20261208p"></script>
+<script src="data/proba.js?v=20261209v"></script>
 <script src="data/va.js?v=20261208p"></script>
 <script src="data/trec.js?v=20261208p" onerror="void 0"></script>
 <script src="data/tsuites.js?v=20261208p" onerror="void 0"></script>
@@ -328,25 +328,43 @@ footer{max-width:1360px;margin:auto;padding:0 max(2vw,14px) 40px;color:var(--mut
 <script src="data/tlgn.js?v=20261208p" onerror="void 0"></script>
 <script src="core.js?v=20261208p"></script>
 <script src="gens.js?v=20261208p"></script>
-<script src="data/pacide.js?v=20261208p" onerror="void 0"></script>
-<script src="data/ptitr.js?v=20261208p" onerror="void 0"></script>
-<script src="data/pcin.js?v=20261208p" onerror="void 0"></script>
-<script src="data/pnuc.js?v=20261208p" onerror="void 0"></script>
-<script src="data/peq.js?v=20261208p" onerror="void 0"></script>
-<script src="data/psyn.js?v=20261208p" onerror="void 0"></script>
-<script src="data/pmvt.js?v=20261208p" onerror="void 0"></script>
-<script src="data/pnewt.js?v=20261208p" onerror="void 0"></script>
-<script src="data/pgrav.js?v=20261208p" onerror="void 0"></script>
-<script src="data/pflu.js?v=20261208p" onerror="void 0"></script>
-<script src="data/pthermo.js?v=20261208p" onerror="void 0"></script>
-<script src="data/pondes.js?v=20261208p" onerror="void 0"></script>
-<script src="data/popt.js?v=20261208p" onerror="void 0"></script>
-<script src="data/prc.js?v=20261208p" onerror="void 0"></script>
+<script src="data/qmat.js?v=20261209v" onerror="void 0"></script>
+<script src="data/qavan.js?v=20261209v" onerror="void 0"></script>
+<script src="data/qredox.js?v=20261209v" onerror="void 0"></script>
+<script src="data/qdos.js?v=20261209v" onerror="void 0"></script>
+<script src="data/qlewis.js?v=20261209v" onerror="void 0"></script>
+<script src="data/qcohe.js?v=20261209v" onerror="void 0"></script>
+<script src="data/qorga.js?v=20261209v" onerror="void 0"></script>
+<script src="data/qcomb.js?v=20261209v" onerror="void 0"></script>
+<script src="data/qchamp.js?v=20261209v" onerror="void 0"></script>
+<script src="data/qflu.js?v=20261209v" onerror="void 0"></script>
+<script src="data/qmvt.js?v=20261209v" onerror="void 0"></script>
+<script src="data/qelec.js?v=20261209v" onerror="void 0"></script>
+<script src="data/qener.js?v=20261209v" onerror="void 0"></script>
+<script src="data/qondes.js?v=20261209v" onerror="void 0"></script>
+<script src="data/qlent.js?v=20261209v" onerror="void 0"></script>
+<script src="data/qcoul.js?v=20261209v" onerror="void 0"></script>
+<script src="data/qphot.js?v=20261209v" onerror="void 0"></script>
+<script src="data/pacide.js?v=20261209v" onerror="void 0"></script>
+<script src="data/ptitr.js?v=20261209v" onerror="void 0"></script>
+<script src="data/pcin.js?v=20261209v" onerror="void 0"></script>
+<script src="data/pnuc.js?v=20261209v" onerror="void 0"></script>
+<script src="data/peq.js?v=20261209v" onerror="void 0"></script>
+<script src="data/psyn.js?v=20261209v" onerror="void 0"></script>
+<script src="data/pmvt.js?v=20261209v" onerror="void 0"></script>
+<script src="data/pnewt.js?v=20261209v" onerror="void 0"></script>
+<script src="data/pgrav.js?v=20261209v" onerror="void 0"></script>
+<script src="data/pflu.js?v=20261209v" onerror="void 0"></script>
+<script src="data/pthermo.js?v=20261209v" onerror="void 0"></script>
+<script src="data/pondes.js?v=20261209v" onerror="void 0"></script>
+<script src="data/popt.js?v=20261209v" onerror="void 0"></script>
+<script src="data/prc.js?v=20261209v" onerror="void 0"></script>
 <script src="gens-tle.js?v=20261208p"></script>
 <script src="gens-phy.js?v=20261208p"></script>
+<script src="gens-phy1.js?v=20261209q"></script>
 <script src="labs.js?v=20261208p"></script>
 <script src="account.js?v=20261208p"></script>
-<script src="app.js?v=20261208p"></script>
+<script src="app.js?v=20261209v"></script>
 <script src="answer.js?v=20261208p"></script>
 <script src="dock.js?v=20261208p"></script>
 </body>

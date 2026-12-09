@@ -135,12 +135,16 @@ Dans tous les cas, lance **`npm run verifier`** (ou relance `LANCER.bat`) : il d
 - La progression (%) et le bac blanc sont séparés par niveau ; l'XP est commune.
 - Sur Discord : `/exercice` et `/controle` proposent les chapitres des deux niveaux (tape quelques lettres, la liste se filtre). Le défi du jour alterne Première et Terminale. Le forum a un tag « Terminale ».
 
-## La partie Physique-chimie (Terminale)
+## La partie Physique-chimie (Première et Terminale)
 
-- Troisième bouton **Physique-chimie** sur l'accueil (lien direct `/#phy`).
-- 14 chapitres, 56 leçons (cours, méthode, exemple, 2 QCM, problème corrigé), une fiche et un DS par chapitre, un bac blanc, des exercices infinis (`public/gens-phy.js`).
+- En haut de la page, les boutons **Maths** et **Physique-chimie** changent de matière ; sous le titre, deux onglets choisissent Première ou Terminale.
+- Liens directs : `/#phy1` (physique-chimie Première), `/#phy` (physique-chimie Terminale), `/#pc` (la dernière utilisée), `/#maths`.
+- **Première** : 17 chapitres, 68 leçons (quantité de matière, avancement, oxydo-réduction, dosages, Lewis, cohésion, chimie organique, combustions, champs, fluides, Newton, énergie électrique, énergie mécanique, ondes, lentilles, couleurs, photons), une fiche et un DS par chapitre, un DS blanc annuel, des exercices infinis (`public/gens-phy1.js`). Sources : `sources/physique-1re/`.
+- **Terminale** : 14 chapitres, 56 leçons (cours, méthode, exemple, 2 QCM, problème corrigé), une fiche et un DS par chapitre, un bac blanc, des exercices infinis (`public/gens-phy.js`).
+- Vidéos : chaque leçon de physique-chimie a une vidéo YouTube (surtout Paul Olivier, e-profs et Les Bons Profs). La liste est dans `sources/physique-1re/videos.json` et `sources/physique-tle/videos.json` (clé « chapitre-leçon ») ; pour en changer une, modifie le fichier puis relance `node build.js`.
 - Les réponses acceptent les unités (« 9,8 m/s ») et la notation scientifique (« 3,2e-19 » ou « 3,2×10^-19 »).
-- Sources : `sources/physique-tle/` (`node build.js` vérifie et régénère `public/data/p*.js`).
+- Sources : `sources/physique-tle/` et `sources/physique-1re/` (`node build.js` vérifie et régénère `public/data/p*.js` et `public/data/q*.js`).
+- Sur Discord, les chapitres de physique apparaissent avec « PC 1re · » ou « PC Tle · », et le défi du jour tourne entre les quatre niveaux.
 
 ## Le serveur Discord (créé par le bot)
 

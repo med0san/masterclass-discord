@@ -23,6 +23,8 @@ function checkTex(id, where, str, display) {
     catch (e) { err(id, where, "KaTeX : " + e.message.slice(0, 140) + " ⟵ " + t.slice(0, 80)); }
   }
 }
+// vidéos YouTube choisies pour chaque leçon : videos.json, clé "<chapitre>-<numéro de leçon>"
+const VID = fs.existsSync(path.join(__dirname, "videos.json")) ? JSON.parse(fs.readFileSync(path.join(__dirname, "videos.json"), "utf8")) : {};
 for (const id of ids) {
   delete require.cache[require.resolve("./src/" + id)];
   const C = require("./src/" + id);
@@ -32,6 +34,7 @@ for (const id of ids) {
   W("intro", C.intro); (C.goals || []).forEach((g, i) => W("goals" + i, g)); (C.prereq || []).forEach((g, i) => W("prereq" + i, g));
   const partKeys = (C.parts || []).map(p => p[0]);
   (C.lessons || []).forEach((l, i) => {
+    const vd = VID[id + "-" + (i + 1)]; if (vd) { l.v = vd.id || vd; if (vd.ch) l.vc = vd.ch.trim(); }
     const w = "leçon " + (i + 1);
     for (const k of ["p", "t", "idea", "ess", "f", "trap", "ex", "qcm", "pb"]) if (l[k] === undefined) err(id, w, "champ manquant " + k);
     if (!partKeys.includes(l.p)) err(id, w, "partie inconnue " + l.p);

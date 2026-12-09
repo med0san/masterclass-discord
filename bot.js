@@ -23,7 +23,8 @@ const { speakable } = require("./lib/speak");
 
 const COL = { second: 0x2450c8, suitesgen: 0x0e7c86, suitesag: 0x0b8a5f, derloc: 0xc2410c, derglob: 0xb4235a, exp: 0x5b47c9, trigo: 0x0369a1, ps: 0x7a3fb8, georep: 0xa16207, proba: 0xbe123c, va: 0x4d7c0f };
 const EMO = { second: "📈", suitesgen: "🔢", suitesag: "🪜", derloc: "📐", derglob: "📉", exp: "🚀", trigo: "🎯", ps: "🧲", georep: "🗺️", proba: "🎲", va: "📊",
-  trec: "🧱", tsuites: "♾️", tdenom: "🔣", tvect: "🧊", tps: "📏", tparam: "✈️", tlim: "🎢", tcont: "〰️", tconv: "🌀", tln: "🪵", tprim: "🔙", tint: "🟦", tdiff: "🌡️", ttrig: "🌊", tbinom: "🎰", tlgn: "📊", pacide: "🧪", ptitr: "⚗️", pcin: "⏱️", pnuc: "☢️", peq: "🔋", psyn: "🧬", pmvt: "🏃", pnewt: "🍎", pgrav: "🛰️", pflu: "💧", pthermo: "🔥", pondes: "🔊", popt: "🔭", prc: "⚡" };
+  trec: "🧱", tsuites: "♾️", tdenom: "🔣", tvect: "🧊", tps: "📏", tparam: "✈️", tlim: "🎢", tcont: "〰️", tconv: "🌀", tln: "🪵", tprim: "🔙", tint: "🟦", tdiff: "🌡️", ttrig: "🌊", tbinom: "🎰", tlgn: "📊", pacide: "🧪", ptitr: "⚗️", pcin: "⏱️", pnuc: "☢️", peq: "🔋", psyn: "🧬", pmvt: "🏃", pnewt: "🍎", pgrav: "🛰️", pflu: "💧", pthermo: "🔥", pondes: "🔊", popt: "🔭", prc: "⚡",
+  qmat: "⚖️", qavan: "📋", qredox: "🔄", qdos: "🧫", qlewis: "🔗", qcohe: "🧲", qorga: "🌿", qcomb: "🔥", qchamp: "🌐", qflu: "🌊", qmvt: "🚀", qelec: "🔌", qener: "🎢", qondes: "〰️", qlent: "🔍", qcoul: "🎨", qphot: "💡" };
 const LINKED_ROLE = "🎓 Élève Masterclass";
 const P = PermissionFlagsBits;
 // gérer les rôles / salons / fils / messages, inviter, voir, écrire (aussi dans les fils), liens, fichiers, historique, réactions
@@ -59,8 +60,8 @@ module.exports = function makeBot(CFG) {
   // 27 chapitres (Première + Terminale) : plus que les 25 choix fixes autorisés par Discord → autocomplétion
   // valeur tapée à la main (sans choisir dans la liste) : on cherche le chapitre par son titre
   const nrm = t => String(t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  const resolveChapter = v => { if (!v) return null; if (site.CH[v]) return v; const w = nrm(v).replace(/^(1re|tle)\s*·\s*/, ""); return site.ORDER.find(c => nrm(site.CH[c].title) === w) || site.ORDER.find(c => nrm(site.CH[c].title).includes(w)) || null; };
-  const chapName = c => cut(({ phy: "PC Tle · ", tle: "Tle · ", "1re": "1re · " })[site.LV(c)] + site.CH[c].title, 100);
+  const resolveChapter = v => { if (!v) return null; if (site.CH[v]) return v; const w = nrm(v).replace(/^(pc\s*)?(1re|tle)\s*·\s*/, ""); return site.ORDER.find(c => nrm(site.CH[c].title) === w) || site.ORDER.find(c => nrm(site.CH[c].title).includes(w)) || null; };
+  const chapName = c => cut(({ phy: "PC Tle · ", phy1: "PC 1re · ", tle: "Tle · ", "1re": "1re · " })[site.LV(c)] + site.CH[c].title, 100);
   const commands = [
     new SlashCommandBuilder().setName("exercice").setDescription("Un exercice de maths corrigé, généré à l'instant")
       .addStringOption(o => o.setName("chapitre").setDescription("Le chapitre, 1re ou Terminale (au hasard si vide)").setAutocomplete(true))
@@ -409,8 +410,8 @@ module.exports = function makeBot(CFG) {
   function daily() {
     const d = today();
     if (!db.daily || db.daily.date !== d) {
-      const pools = [site.ORDER1, site.ORDERT, site.ORDERP].filter(p => p && p.length);
-      const pool = pools[hash(d) % pools.length]; // Première, Terminale et physique-chimie à tour de rôle
+      const pools = [site.ORDER1, site.ORDERT, site.ORDERQ, site.ORDERP].filter(p => p && p.length);
+      const pool = pools[hash(d) % pools.length]; // maths 1re, maths Tle, physique-chimie 1re et Tle à tour de rôle
       let ex = null; for (let k = 0; k < 10 && !ex; k++) { const c = pool[(hash(d) + k) % pool.length]; ex = site.exercise(c); }
       if (ex.qcm) ex.perm = shuffle([...ex.qcm.keys()]);
       if (db.daily && db.daily.date && db.daily.ex) db.dailyPrev = db.daily;

@@ -7,16 +7,18 @@
   const ORDER1 = ["second", "suitesgen", "suitesag", "derloc", "derglob", "exp", "trigo", "ps", "georep", "proba", "va"].filter(k => CH[k]);
   const ORDERT = ["trec", "tsuites", "tdenom", "tvect", "tps", "tparam", "tlim", "tcont", "tconv", "tln", "tprim", "tint", "tdiff", "ttrig", "tbinom", "tlgn"].filter(k => CH[k]);
   const ORDERP = ["pacide", "ptitr", "pcin", "pnuc", "peq", "psyn", "pmvt", "pnewt", "pgrav", "pflu", "pthermo", "pondes", "popt", "prc"].filter(k => CH[k]);
-  const ALL = ORDER1.concat(ORDERT, ORDERP);
-  const LV = c => ORDERP.includes(c) ? "phy" : ORDERT.includes(c) ? "tle" : "1re";
-  const ORD = lv => { lv = lv || S.lvl; return lv === "phy" ? ORDERP : lv === "tle" ? ORDERT : ORDER1; };
-  const LVN = c => ({ phy: "Physique-chimie Tle · ", tle: "Terminale · ", "1re": "1re · " })[LV(c)];
+  const ORDERQ = ["qmat", "qavan", "qredox", "qdos", "qlewis", "qcohe", "qorga", "qcomb", "qchamp", "qflu", "qmvt", "qelec", "qener", "qondes", "qlent", "qcoul", "qphot"].filter(k => CH[k]);
+  const ALL = ORDER1.concat(ORDERT, ORDERQ, ORDERP);
+  const LV = c => ORDERP.includes(c) ? "phy" : ORDERQ.includes(c) ? "phy1" : ORDERT.includes(c) ? "tle" : "1re";
+  const ORD = lv => { lv = lv || S.lvl; return lv === "phy" ? ORDERP : lv === "phy1" ? ORDERQ : lv === "tle" ? ORDERT : ORDER1; };
+  const PC = lv => lv === "phy" || lv === "phy1"; // physique-chimie (Première ou Terminale)
+  const LVN = c => ({ phy: "Physique-chimie Tle · ", phy1: "Physique-chimie 1re · ", tle: "Terminale · ", "1re": "1re · " })[LV(c)];
   const GENS = window.GENS || {}, LABS = window.LABS || {};
   const app = document.getElementById("app");
 
   /* ================= ÉTAT & PROGRESSION ================= */
   const KEY = "m1re_master_v1";
-  const DEF = () => ({ les: {}, err: {}, last: null, days: [], gym: { ok: 0, tot: 0, stk: 0, best: 0 }, auto: { th: {}, best: 0, runs: 0 }, ds: {}, exam: { best: null }, examT: { best: null }, examP: { best: null }, lvl: "1re" });
+  const DEF = () => ({ les: {}, err: {}, last: null, days: [], gym: { ok: 0, tot: 0, stk: 0, best: 0 }, auto: { th: {}, best: 0, runs: 0 }, ds: {}, exam: { best: null }, examT: { best: null }, examP: { best: null }, examQ: { best: null }, lvl: "1re" });
   let S = DEF();
   try { const s = JSON.parse(localStorage.getItem(KEY)); if (s) S = Object.assign(DEF(), s); } catch (e) {}
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (window.APP_HOOK) try { window.APP_HOOK.saved(); } catch (e) {} };
@@ -52,7 +54,9 @@
     trec: "#1d4ed8", tsuites: "#0f766e", tdenom: "#9333ea", tvect: "#b45309", tps: "#7c3aed", tparam: "#a16207", tlim: "#be185d", tcont: "#0e7490", tconv: "#c2410c",
     tln: "#4338ca", tprim: "#15803d", tint: "#0369a1", tdiff: "#b91c1c", ttrig: "#0891b2", tbinom: "#be123c", tlgn: "#4d7c0f",
     pacide: "#be123c", ptitr: "#7c3aed", pcin: "#c2410c", pnuc: "#15803d", peq: "#0369a1", psyn: "#a16207", pmvt: "#1d4ed8", pnewt: "#b91c1c",
-    pgrav: "#4338ca", pflu: "#0e7490", pthermo: "#dc2626", pondes: "#0891b2", popt: "#9333ea", prc: "#0f766e" };
+    pgrav: "#4338ca", pflu: "#0e7490", pthermo: "#dc2626", pondes: "#0891b2", popt: "#9333ea", prc: "#0f766e",
+    qmat: "#0369a1", qavan: "#0f766e", qredox: "#b45309", qdos: "#7c3aed", qlewis: "#4338ca", qcohe: "#0e7490", qorga: "#15803d", qcomb: "#dc2626", qchamp: "#9333ea",
+    qflu: "#0891b2", qmvt: "#1d4ed8", qelec: "#ca8a04", qener: "#c2410c", qondes: "#0e7c86", qlent: "#5b47c9", qcoul: "#be185d", qphot: "#a16207" };
   const ICO = {
     second: '<path d="M8 10 Q32 74 56 10" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/><circle cx="32" cy="42" r="5" fill="currentColor"/>',
     suitesgen: '<g fill="currentColor"><circle cx="10" cy="48" r="5"/><circle cx="22" cy="38" r="5"/><circle cx="34" cy="31" r="5"/><circle cx="46" cy="26" r="5"/><circle cx="56" cy="23" r="5"/></g>',
@@ -104,16 +108,19 @@
     if (h === "auto") return viewAuto();
     if (h === "erreurs") return viewErr();
     if (h === "exam") return viewExam();
-    if (h === "phy" || h === "physique") { setLvl("phy"); return viewHome(); }
+    if (h === "phy" || h === "physique" || h === "physique-tle") { setLvl("phy"); return viewHome(); }
+    if (h === "phy1" || h === "physique-1re") { setLvl("phy1"); return viewHome(); }
+    if (h === "pc") { setLvl(PC(S.lvl) ? S.lvl : S.lastP || "phy1"); return viewHome(); }
+    if (h === "maths") { setLvl(PC(S.lvl) ? S.lastM || "1re" : S.lvl); return viewHome(); }
     if (h === "1re" || h === "tle" || h === "terminale" || h === "premiere") { setLvl(h === "tle" || h === "terminale" ? "tle" : "1re"); return viewHome(); }
     if (p[0] === "c" && CH[p[1]]) { const c = p[1], sub = p[2]; setLvl(LV(c)); if (!sub) return viewChapter(c, "lessons"); if (/^\d+$/.test(sub) && CH[c].lessons[+sub - 1]) return viewLesson(c, +sub); return viewChapter(c, sub); }
     viewHome();
   }
   window.addEventListener("hashchange", route);
-  function setLvl(lv) { if (S.lvl !== lv) { S.lvl = lv; save(); } }
+  function setLvl(lv) { if (S.lvl !== lv) { S.lvl = lv; if (PC(lv)) S.lastP = lv; else S.lastM = lv; save(); } }
 
   /* ================= RECHERCHE ================= */
-  const IDX = []; ALL.forEach(c => { const lv = ({ phy: " physique chimie terminale", tle: " terminale tle maths", "1re": " premiere 1re maths" })[LV(c)]; IDX.push({ c, n: 0, t: CH[c].title, k: norm(CH[c].title + " " + (CH[c].short || "") + lv) }); CH[c].lessons.forEach((l, i) => IDX.push({ c, n: i + 1, t: l.t, k: norm(l.t + " " + CH[c].title + " " + (l.kw || "") + lv) })); });
+  const IDX = []; ALL.forEach(c => { const lv = ({ phy: " physique chimie terminale", phy1: " physique chimie premiere 1re", tle: " terminale tle maths", "1re": " premiere 1re maths" })[LV(c)]; IDX.push({ c, n: 0, t: CH[c].title, k: norm(CH[c].title + " " + (CH[c].short || "") + lv) }); CH[c].lessons.forEach((l, i) => IDX.push({ c, n: i + 1, t: l.t, k: norm(l.t + " " + CH[c].title + " " + (l.kw || "") + lv) })); });
   const qin = document.getElementById("q"), res = document.getElementById("res");
   function hideRes() { res.hidden = true; }
   qin.addEventListener("input", () => {
@@ -129,30 +136,30 @@
   /* ================= ACCUEIL ================= */
 const DECO = '<svg class="deco" viewBox="0 0 420 170" aria-hidden="true"><defs><pattern id="hg" width="14" height="14" patternUnits="userSpaceOnUse"><path d="M14 0H0V14" fill="none" stroke="rgba(255,255,255,.14)" stroke-width="1"/></pattern></defs><rect width="420" height="170" fill="url(#hg)"/><path d="M0 150H420M110 0V170" stroke="rgba(255,255,255,.45)" stroke-width="1.5"/><path d="M28 10 Q110 290 192 10" fill="none" stroke="#fff" stroke-width="3.5" stroke-linecap="round"/><path d="M40 150 L190 40" stroke="#ffd166" stroke-width="2.5" stroke-dasharray="7 6"/><circle cx="110" cy="150" r="6" fill="#ff7d86" stroke="#fff" stroke-width="2"/><circle cx="312" cy="86" r="58" fill="none" stroke="#fff" stroke-width="3"/><path d="M312 86 L353 45" stroke="#fff" stroke-width="3"/><path d="M353 45 V86" stroke="#ffd166" stroke-width="2.5" stroke-dasharray="5 4"/><path d="M312 86 H353" stroke="#ff7d86" stroke-width="4"/><circle cx="353" cy="45" r="6" fill="#ffd166" stroke="#fff" stroke-width="2"/></svg>';
   function viewHome() {
-    const phy = S.lvl === "phy", tle = S.lvl === "tle" || phy, O = ORD(), t = totals(); const nErr = Object.values(S.err).filter(e => CH[e.c] && LV(e.c) === S.lvl).length;
+    const phy1 = S.lvl === "phy1", phy = S.lvl === "phy" || phy1, tle = S.lvl === "tle" || S.lvl === "phy", O = ORD(), t = totals(); const nErr = Object.values(S.err).filter(e => CH[e.c] && LV(e.c) === S.lvl).length;
     const last = S.last && CH[S.last.c] && LV(S.last.c) === S.lvl && CH[S.last.c].lessons[S.last.n - 1] ? S.last : null;
     const nq = O.reduce((a, c) => a + CH[c].lessons.reduce((b, l) => b + l.qcm.length, 0), 0);
     const nv = O.reduce((a, c) => a + CH[c].lessons.filter(l => l.v).length, 0);
-    const first = O[0], ex = phy ? (S.examP || (S.examP = { best: null })) : tle ? S.examT : S.exam;
-    const sw = `<nav class="lvl" aria-label="Niveau"><a href="#1re" ${tle ? "" : 'aria-current="page"'}>Première</a><a href="#tle" ${tle && !phy ? 'aria-current="page"' : ""}>Terminale</a><a href="#phy" ${phy ? 'aria-current="page"' : ""}>Physique-chimie</a></nav>`;
-    let h = sw + `<section class="hero"><div class="card"><span class="chip">${phy ? "Physique-chimie · Terminale spécialité" : tle ? "Terminale spécialité · programme du bac" : "Première spécialité · programme complet"}</span>
-      <h1 style="margin-top:12px">${phy ? "Réussir le bac de physique-chimie" : tle ? "Réussir le bac de maths, une leçon après l'autre" : "Comprendre chaque leçon, puis la réussir en DS"}</h1>
-      <p class="lead">${O.length} chapitres, ${t.n} leçons ${nv === t.n ? "avec leur vidéo" : nv ? "dont " + nv + " avec vidéo" : "avec cours et méthode"}, ${nq} QCM, ${t.n} problèmes corrigés pas à pas${tle ? ", une fiche et un DS blanc par chapitre et des exercices qui ne s'épuisent jamais." : ", des figures à manipuler et des exercices qui ne s'épuisent jamais."}</p>
+    const first = O[0], ex = phy1 ? (S.examQ || (S.examQ = { best: null })) : phy ? (S.examP || (S.examP = { best: null })) : tle ? S.examT : S.exam;
+    const cur = 'aria-current="page"', sw = `<nav class="lvl" aria-label="Niveau${phy ? " de physique-chimie" : " de maths"}"><a href="${phy ? "#phy1" : "#1re"}" ${tle ? "" : cur}>${phy ? "Physique-chimie 1re" : "Maths 1re"}</a><a href="${phy ? "#phy" : "#tle"}" ${tle ? cur : ""}>${phy ? "Physique-chimie Tle" : "Maths Tle"}</a></nav>`;
+    let h = sw + `<section class="hero"><div class="card"><span class="chip">${phy1 ? "Physique-chimie · Première spécialité" : phy ? "Physique-chimie · Terminale spécialité" : tle ? "Terminale spécialité · programme du bac" : "Première spécialité · programme complet"}</span>
+      <h1 style="margin-top:12px">${phy1 ? "La physique-chimie de Première, du cours au DS" : phy ? "Réussir le bac de physique-chimie" : tle ? "Réussir le bac de maths, une leçon après l'autre" : "Comprendre chaque leçon, puis la réussir en DS"}</h1>
+      <p class="lead">${O.length} chapitres, ${t.n} leçons ${nv === t.n ? "avec leur vidéo" : nv ? "dont " + nv + " avec vidéo" : "avec cours et méthode"}, ${nq} QCM, ${t.n} problèmes corrigés pas à pas${tle || phy ? ", une fiche et un DS blanc par chapitre et des exercices qui ne s'épuisent jamais." : ", des figures à manipuler et des exercices qui ne s'épuisent jamais."}</p>
       <div class="kpis"><div class="kpi"><b>${t.done}/${t.n}</b><span>leçons maîtrisées</span></div><div class="kpi"><b>${t.qok}</b><span>QCM réussis</span></div><div class="kpi"><b>${streak()}</b><span>jour(s) d'affilée</span></div><div class="kpi"><b>${t.xp}</b><span>points d'XP</span></div></div></div>
       <div class="cont">${last ? `<span class="small">Reprendre là où tu t'es arrêté</span><h3>${esc(CH[last.c].lessons[last.n - 1].t)}</h3><span class="small">${esc(CH[last.c].title)} · leçon ${last.n}</span><div><a class="btn w" href="#c-${last.c}-${last.n}">Continuer la leçon</a></div>`
-        : first ? `<span class="small">Par où commencer ?</span><h3>${phy ? "Acides, bases et pH, premier chapitre" : tle ? "La récurrence, premier chapitre de Terminale" : "Le second degré, premier chapitre de l'année"}</h3><span class="small">Chaque leçon : ${phy ? "le cours" : "une vidéo"}, l'essentiel, un exemple corrigé, 2 QCM et un problème type ${tle ? "bac" : "DS"}.</span><div><a class="btn w" href="#c-${first}-1">Commencer la leçon 1</a></div>` : ""}
-        <div class="row" style="margin-top:6px">${tle ? "" : '<a class="btn w" style="background:rgba(255,255,255,.16);color:#fff" href="#auto">Automatismes</a>'}<a class="btn w" style="background:rgba(255,255,255,.16);color:#fff" href="#exam">${tle ? "Bac blanc" : "Examen blanc"}</a><a class="btn w" style="background:rgba(255,255,255,.16);color:#fff" href="#erreurs">Mes erreurs (${nErr})</a></div>${DECO}</div></section>
-      <h2 class="t" style="margin:30px 0 14px;font-size:26px">Les chapitres${phy ? " de physique-chimie" : tle ? " de Terminale" : ""}</h2><div class="chgrid">`;
+        : first ? `<span class="small">Par où commencer ?</span><h3>${phy1 ? "Quantité de matière, premier chapitre" : phy ? "Acides, bases et pH, premier chapitre" : tle ? "La récurrence, premier chapitre de Terminale" : "Le second degré, premier chapitre de l'année"}</h3><span class="small">Chaque leçon : une vidéo, l'essentiel, un exemple corrigé, 2 QCM et un problème type ${tle ? "bac" : "DS"}.</span><div><a class="btn w" href="#c-${first}-1">Commencer la leçon 1</a></div>` : ""}
+        <div class="row" style="margin-top:6px">${tle || phy ? "" : '<a class="btn w" style="background:rgba(255,255,255,.16);color:#fff" href="#auto">Automatismes</a>'}<a class="btn w" style="background:rgba(255,255,255,.16);color:#fff" href="#exam">${tle ? "Bac blanc" : phy ? "DS blanc annuel" : "Examen blanc"}</a><a class="btn w" style="background:rgba(255,255,255,.16);color:#fff" href="#erreurs">Mes erreurs (${nErr})</a></div>${DECO}</div></section>
+      <h2 class="t" style="margin:30px 0 14px;font-size:26px">Les chapitres${phy1 ? " de physique-chimie de Première" : phy ? " de physique-chimie" : tle ? " de Terminale" : ""}</h2><div class="chgrid">`;
     O.forEach((c, i) => {
       const p = chProg(c), C = CH[c];
       h += `<a class="chc" style="${cvar(c)}" href="#c-${c}"><div class="row between"><div class="ic">${icon(c)}</div><span class="chip n">Chapitre ${i + 1}</span></div><h3>${esc(C.title)}</h3><p>${esc(C.tag || "")}</p><div class="bar"><i style="width:${p.pct}%"></i></div><div class="meta"><span>${p.done}/${p.n} leçons maîtrisées</span><span>${p.pct} %</span></div></a>`;
     });
     if (!O.length) h += `<div class="card empty">Les chapitres arrivent très bientôt.</div>`;
-    h += `</div><h2 class="t" style="margin:30px 0 14px;font-size:26px">${tle ? "Préparer le bac" : "Préparer l'épreuve"}</h2><div class="chgrid">
-      ${tle ? "" : `<a class="chc" style="${cvar("auto")}" href="#auto"><div class="ic">${icon("auto")}</div><h3>Coach d'automatismes</h3><p>Les 18 thèmes de l'épreuve anticipée, sans calculatrice : séries de 10 questions courtes, ciblées sur tes points faibles.</p><div class="meta"><span>Meilleur score</span><span>${S.auto.best}/10</span></div></a>`}
-      <a class="chc" style="${cvar("proba")}" href="#exam"><div class="ic">${icon("exam")}</div><h3>${tle ? "Bac blanc" : "Examen blanc général"}</h3><p>${phy ? "Deux questions par chapitre de physique-chimie, notées sur 20, avec chrono et correction détaillée." : tle ? "Deux questions par chapitre de Terminale, notées sur 20, avec chrono et correction détaillée." : "22 questions tirées de tous les chapitres, notées sur 20, avec chrono et correction détaillée."}</p><div class="meta"><span>Meilleure note</span><span>${ex.best == null ? "—" : fx(ex.best) + "/20"}</span></div></a>
+    h += `</div><h2 class="t" style="margin:30px 0 14px;font-size:26px">${tle ? "Préparer le bac" : phy ? "Préparer les DS" : "Préparer l'épreuve"}</h2><div class="chgrid">
+      ${tle || phy ? "" : `<a class="chc" style="${cvar("auto")}" href="#auto"><div class="ic">${icon("auto")}</div><h3>Coach d'automatismes</h3><p>Les 18 thèmes de l'épreuve anticipée, sans calculatrice : séries de 10 questions courtes, ciblées sur tes points faibles.</p><div class="meta"><span>Meilleur score</span><span>${S.auto.best}/10</span></div></a>`}
+      <a class="chc" style="${cvar("proba")}" href="#exam"><div class="ic">${icon("exam")}</div><h3>${tle ? "Bac blanc" : phy ? "DS blanc de toute l'année" : "Examen blanc général"}</h3><p>${phy1 ? "Deux questions par chapitre de physique-chimie de Première, notées sur 20, avec chrono et correction détaillée." : phy ? "Deux questions par chapitre de physique-chimie, notées sur 20, avec chrono et correction détaillée." : tle ? "Deux questions par chapitre de Terminale, notées sur 20, avec chrono et correction détaillée." : "22 questions tirées de tous les chapitres, notées sur 20, avec chrono et correction détaillée."}</p><div class="meta"><span>Meilleure note</span><span>${ex.best == null ? "—" : fx(ex.best) + "/20"}</span></div></a>
       <a class="chc" style="${cvar("derloc")}" href="#erreurs"><div class="ic">${icon("err")}</div><h3>Mes erreurs à revoir</h3><p>Chaque QCM raté est gardé ici jusqu'à ce que tu le réussisses. Le meilleur endroit pour progresser vite.</p><div class="meta"><span>À revoir</span><span>${nErr}</span></div></a></div>`;
-    mount(h, tle ? (O[0] || "second") : "second");
+    mount(h, tle || phy ? (O[0] || "second") : "second");
   }
 
   /* ================= CHAPITRE ================= */
@@ -198,7 +205,7 @@ const DECO = '<svg class="deco" viewBox="0 0 420 170" aria-hidden="true"><defs><
   function videoHTML(l) {
     if (!l.v) return "";
     const url = "https://www.youtube.com/watch?v=" + l.v, vt = esc(l.t);
-    const bar = `<div class="vbar"><span>Vidéo de cours · chaîne Galilée</span><a href="${url}" target="_blank" rel="noopener">Ouvrir sur YouTube ↗</a></div>`;
+    const bar = `<div class="vbar"><span>Vidéo de cours · chaîne ${esc(l.vc || "Galilée")}</span><a href="${url}" target="_blank" rel="noopener">Ouvrir sur YouTube ↗</a></div>`;
     if (!EMBED) return `<div><a class="vid" href="${url}" target="_blank" rel="noopener">${BGP}<span class="play" aria-hidden="true">▶</span><span class="vt">${vt} — regarder la vidéo</span></a>${bar}</div>`;
     return `<div><div class="vid" id="vbox">${BGP}<img src="https://i.ytimg.com/vi/${l.v}/hqdefault.jpg" alt="" onerror="this.remove()"><button class="play" data-act="play" aria-label="Lire la vidéo">▶</button><span class="vt">${vt}</span></div>${bar}${location.protocol === "file:" ? '<p class="small">Fichier ouvert en local : si le lecteur affiche « Erreur 153 », utilise « Ouvrir sur YouTube ».</p>' : ""}</div>`;
   }
@@ -375,8 +382,8 @@ const DECO = '<svg class="deco" viewBox="0 0 420 170" aria-hidden="true"><defs><
     mount(`<div class="stack"><div id="exam"></div></div>`, "proba");
     const build = () => {
       const tle = S.lvl !== "1re", Q = []; ORD().forEach(c => M.shuffle(CH[c].ds || []).slice(0, 2).forEach(q => Q.push(Object.assign({}, q, { from: CH[c].short || CH[c].title, pt: 1 }))));
-      const ex = S.lvl === "phy" ? (S.examP || (S.examP = { best: null })) : tle ? (S.examT || (S.examT = { best: null })) : S.exam;
-      quizMount(document.getElementById("exam"), Q, { kicker: S.lvl === "phy" ? "Bac blanc de physique-chimie" : tle ? "Bac blanc" : "Examen blanc général", title: S.lvl === "phy" ? "Physique-chimie, toute l'année de Terminale" : tle ? "Toute l'année de Terminale" : "Toute l'année de Première", min: tle ? 80 : 60, done: note => { ex.best = Math.max(ex.best || 0, note); }, again: build });
+      const ex = S.lvl === "phy1" ? (S.examQ || (S.examQ = { best: null })) : S.lvl === "phy" ? (S.examP || (S.examP = { best: null })) : tle ? (S.examT || (S.examT = { best: null })) : S.exam;
+      quizMount(document.getElementById("exam"), Q, { kicker: S.lvl === "phy1" ? "DS blanc de physique-chimie" : S.lvl === "phy" ? "Bac blanc de physique-chimie" : tle ? "Bac blanc" : "Examen blanc général", title: S.lvl === "phy1" ? "Physique-chimie, toute l'année de Première" : S.lvl === "phy" ? "Physique-chimie, toute l'année de Terminale" : tle ? "Toute l'année de Terminale" : "Toute l'année de Première", min: tle ? 80 : 60, done: note => { ex.best = Math.max(ex.best || 0, note); }, again: build });
     };
     build();
   }
@@ -451,7 +458,7 @@ const DECO = '<svg class="deco" viewBox="0 0 420 170" aria-hidden="true"><defs><
   }
 
   /* ================= API pour les modules (compte Discord) ================= */
-  window.APP = { get: () => S, set(s) { S = Object.assign(DEF(), s || {}); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} route(); }, totals, streak, chProg, stars, mount, esc, hud, route, ORDER: ORDER1, ORDERT, ORDERP, ALL, ORD, LV, CH, COL, cvar, icon };
+  window.APP = { get: () => S, set(s) { S = Object.assign(DEF(), s || {}); try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} route(); }, totals, streak, chProg, stars, mount, esc, hud, route, ORDER: ORDER1, ORDERT, ORDERP, ORDERQ, ALL, ORD, LV, CH, COL, cvar, icon };
 
   /* ================= DÉMARRAGE ================= */
   route();

@@ -18,7 +18,7 @@ async function checkBirthdays(client) {
     if (g.config.lastBirthdayCheck === today) continue;
     g.config.lastBirthdayCheck = today;
     db.save();
-    const ch = channelByKey(guild, 'birthdays') || channelByKey(guild, 'general');
+    const ch = channelByKey(guild, 'birthdays') || channelByKey(guild, 'general') || guild.systemChannel;
     if (!ch) continue;
     for (const [uid, b] of Object.entries(g.birthdays)) {
       if (b.day !== now.d || b.month !== now.m) continue;

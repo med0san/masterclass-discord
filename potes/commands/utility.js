@@ -6,29 +6,20 @@ const { scheduleReminder } = require('../features/timers');
 
 const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
 
-function ownsTempVoice(i) {
-  const ch = i.member.voice.channel;
-  const g = db.guild(i.guild.id);
-  if (!ch || !g.tempVoices[ch.id]) { i.reply({ embeds: [err('Tu dois être dans ton salon vocal temporaire (rejoins « ➕ Crée ton vocal »).')], flags: MessageFlags.Ephemeral }); return null; }
-  if (g.tempVoices[ch.id] !== i.user.id) { i.reply({ embeds: [err('Ce n\'est pas ton salon, seul son créateur peut le modifier.')], flags: MessageFlags.Ephemeral }); return null; }
-  return ch;
-}
-
 module.exports = [
   {
     data: new SlashCommandBuilder().setName('aide').setDescription('📖 Toutes les commandes du bot'),
     execute(i) {
       const e = embed('Voici tout ce que je sais faire 👇').setTitle(`📖 Aide — ${i.client.user.username}`)
         .addFields(
-          { name: '🆙 Niveaux', value: '`/rang` `/classement`\nTu gagnes de l\'XP en parlant et en vocal (à 2 minimum). Des rôles se débloquent aux niveaux 5, 10, 20, 35 et 50.' },
-          { name: '🪙 Économie', value: '`/daily` `/travail` `/solde` `/donner` `/vol`' },
-          { name: '🎰 Casino', value: '`/machine` `/pileouface` `/blackjack` `/duel`' },
-          { name: '🎮 Jeux', value: '`/lfg` cherche des joueurs • `/equipes` équipes au hasard • `/quoijouer`' },
+          { name: '🔊 Vocaux perso', value: 'Rejoins **➕ Crée ton vocal** → ton vocal est créé et tu es le 👑 **chef**. Un panneau de boutons apparaît dans le chat du vocal.\n`/voc nom` `/voc limite` `/voc verrouiller` `/voc ouvrir` `/voc cacher` `/voc afficher` `/voc inviter` `/voc expulser` `/voc bannir` `/voc chef` `/voc recuperer` `/voc panneau` `/voc info`\nSi le chef part, la couronne passe automatiquement à quelqu\'un d\'autre.' },
+          { name: '🫂 Vocal & potes', value: '`/potes` avec qui tu passes le plus de temps • `/duos` les duos inséparables • `/classement` (temps en vocal)' },
+          { name: '🆙 Niveaux', value: '`/rang` `/classement` — XP en vocal (à 2 minimum) et en écrivant' },
+          { name: '🎮 Jeux', value: '`/lfg` cherche des joueurs • `/equipes` équipes avec ceux du vocal • `/quoijouer`' },
+          { name: '🪙 Économie & casino', value: '`/daily` `/travail` `/solde` `/donner` `/vol` • `/machine` `/pileouface` `/blackjack` `/duel`' },
           { name: '😂 Fun', value: '`/tupreferes` `/8ball` `/pfc` `/de` `/choix` `/note` `/ship` `/blague` `/sondage`' },
-          { name: '🔊 Vocaux perso', value: 'Rejoins **➕ Crée ton vocal** → ton salon est créé.\n`/vocal renommer` `/vocal limite` `/vocal verrouiller` `/vocal deverrouiller` `/vocal expulser`' },
           { name: '🛠️ Utile', value: '`/anniv` `/rappel` `/serveur` `/avatar`' },
-          { name: '🛡️ Admin', value: '`/setup` `/annonce` `/clear` `/timeout` `/dire` `/donnerpieces`' },
-          { name: '🔢 #compteur', value: 'Comptez 1, 2, 3… chacun son tour. Une erreur et tout repart à zéro !' }
+          { name: '🛡️ Admin', value: '`/installer` `/annonce` `/clear` `/timeout` `/dire` `/donnerpieces`' }
         );
       i.reply({ embeds: [e], flags: MessageFlags.Ephemeral });
     },
@@ -75,31 +66,6 @@ module.exports = [
       g.reminders.push(r); db.save();
       scheduleReminder(i.client, i.guild.id, r);
       i.reply({ embeds: [ok(`Je te rappellerai <t:${Math.floor(r.at / 1000)}:R> : **${r.text}**`)], flags: MessageFlags.Ephemeral });
-    },
-  },
-  {
-    data: new SlashCommandBuilder().setName('vocal').setDescription('🔊 Gère ton salon vocal temporaire')
-      .addSubcommand((s) => s.setName('renommer').setDescription('Change le nom').addStringOption((o) => o.setName('nom').setDescription('Nouveau nom').setRequired(true).setMaxLength(90)))
-      .addSubcommand((s) => s.setName('limite').setDescription('Nombre max de personnes (0 = illimité)').addIntegerOption((o) => o.setName('nombre').setDescription('Max').setRequired(true).setMinValue(0).setMaxValue(99)))
-      .addSubcommand((s) => s.setName('verrouiller').setDescription('Plus personne ne peut entrer'))
-      .addSubcommand((s) => s.setName('deverrouiller').setDescription('Tout le monde peut rentrer'))
-      .addSubcommand((s) => s.setName('expulser').setDescription('Vire quelqu\'un de ton vocal').addUserOption((o) => o.setName('membre').setDescription('Qui').setRequired(true))),
-    async execute(i) {
-      const ch = ownsTempVoice(i); if (!ch) return;
-      const sub = i.options.getSubcommand();
-      try {
-        if (sub === 'renommer') await ch.setName(i.options.getString('nom'));
-        if (sub === 'limite') await ch.setUserLimit(i.options.getInteger('nombre'));
-        if (sub === 'verrouiller') await ch.permissionOverwrites.edit(i.guild.roles.everyone, { Connect: false });
-        if (sub === 'deverrouiller') await ch.permissionOverwrites.edit(i.guild.roles.everyone, { Connect: null });
-        if (sub === 'expulser') {
-          const m = i.options.getMember('membre');
-          if (m?.voice.channelId === ch.id) await m.voice.disconnect();
-        }
-        i.reply({ embeds: [ok('C\'est fait !')], flags: MessageFlags.Ephemeral });
-      } catch (e) {
-        i.reply({ embeds: [err(`Impossible : ${e.message}`)], flags: MessageFlags.Ephemeral });
-      }
     },
   },
   {

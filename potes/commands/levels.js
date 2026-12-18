@@ -8,7 +8,39 @@ function rankOf(guildId, userId) {
   return users.findIndex(([id]) => id === userId) + 1;
 }
 
+const hm = (min) => (min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : `${min} min`);
+
 module.exports = [
+  {
+    data: new SlashCommandBuilder()
+      .setName('potes')
+      .setDescription('🫂 Avec qui tu passes le plus de temps en vocal')
+      .addUserOption((o) => o.setName('membre').setDescription('Regarder pour quelqu\'un d\'autre')),
+    async execute(interaction) {
+      const target = interaction.options.getUser('membre') || interaction.user;
+      const pairs = db.guild(interaction.guild.id).pairs || {};
+      const mine = Object.entries(pairs)
+        .filter(([k]) => k.split('-').includes(target.id))
+        .map(([k, min]) => ({ id: k.split('-').find((x) => x !== target.id), min }))
+        .sort((a, b) => b.min - a.min)
+        .slice(0, 10);
+      if (!mine.length) return interaction.reply({ embeds: [embed(`${target} n'a encore passé de temps en vocal avec personne. Allez, en voc ! 🎙️`)], allowedMentions: { users: [] } });
+      const medals = ['🥇', '🥈', '🥉'];
+      const lines = mine.map((p, idx) => `${medals[idx] || `\`#${idx + 1}\``} <@${p.id}> — **${hm(p.min)}** ensemble`);
+      interaction.reply({ embeds: [embed(lines.join('\n'), 0xff6b9d).setTitle(`🫂 Les potes de vocal de ${target.displayName || target.username}`).setFooter({ text: 'Compté quand vous êtes au moins 2 dans le même vocal' })], allowedMentions: { users: [] } });
+    },
+  },
+  {
+    data: new SlashCommandBuilder()
+      .setName('duos')
+      .setDescription('💞 Les duos qui passent le plus de temps ensemble en vocal'),
+    async execute(interaction) {
+      const top = Object.entries(db.guild(interaction.guild.id).pairs || {}).sort((a, b) => b[1] - a[1]).slice(0, 10);
+      if (!top.length) return interaction.reply({ embeds: [embed('Pas encore de duo. Allez en vocal à plusieurs ! 🎙️')] });
+      const medals = ['🥇', '🥈', '🥉'];
+      interaction.reply({ embeds: [embed(top.map(([k, min], idx) => { const [a, b] = k.split('-'); return `${medals[idx] || `\`#${idx + 1}\``} <@${a}> & <@${b}> — **${hm(min)}**`; }).join('\n'), 0xff6b9d).setTitle('💞 Les duos inséparables')], allowedMentions: { users: [] } });
+    },
+  },
   {
     data: new SlashCommandBuilder()
       .setName('rang')

@@ -19,7 +19,7 @@ async function onJoin(member) {
   const role = member.guild.roles.cache.find((r) => r.name === cfg.MEMBER_ROLE);
   if (role) await member.roles.add(role).catch(() => {});
 
-  const ch = channelByKey(member.guild, 'welcome');
+  const ch = channelByKey(member.guild, 'welcome') || member.guild.systemChannel;
   if (!ch) return;
   const rolesCh = channelByKey(member.guild, 'roles');
   const e = embed(
@@ -35,7 +35,7 @@ async function onJoin(member) {
 
 async function onLeave(member) {
   if (member.user.bot) return;
-  const ch = channelByKey(member.guild, 'welcome');
+  const ch = channelByKey(member.guild, 'welcome') || member.guild.systemChannel;
   if (ch) ch.send({ embeds: [embed(pick(BYE).replace('{u}', `**${member.user.username}**`), 0x95a5a6)] }).catch(() => {});
 }
 

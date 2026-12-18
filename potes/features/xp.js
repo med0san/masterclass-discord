@@ -60,10 +60,18 @@ function startVoiceTicker(client) {
         if (!ch.isVoiceBased() || ch.id === afkId) continue;
         const humans = ch.members.filter((m) => !m.user.bot);
         if (humans.size < 2) continue;
+        // Temps passé ensemble en vocal (pour /potes)
+        const g = db.guild(guild.id);
+        g.pairs ??= {};
+        const ids = [...humans.keys()].sort();
+        for (let a = 0; a < ids.length; a++) for (let b = a + 1; b < ids.length; b++) {
+          const k = `${ids[a]}-${ids[b]}`;
+          g.pairs[k] = (g.pairs[k] || 0) + 1;
+        }
         for (const m of humans.values()) {
           if (m.voice.selfDeaf || m.voice.serverDeaf) continue;
           db.user(guild.id, m.id).voiceMinutes++;
-          addXp(m, cfg.XP_PER_VOICE_MIN, null);
+          addXp(m, cfg.XP_PER_VOICE_MIN, ch);
         }
       }
     }

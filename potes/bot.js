@@ -6,10 +6,13 @@ const counting = require('./features/counting');
 const tempvoice = require('./features/tempvoice');
 const welcome = require('./features/welcome');
 const timers = require('./features/timers');
+const cleanupSetup = require('./features/cleanup');
+const { ChannelType } = require('discord.js');
+const db = require('./db');
 
 const commands = new Map();
 const buttons = {};
-for (const file of ['setup', 'levels', 'economy', 'fun', 'gaming', 'utility']) {
+for (const file of ['voc', 'setup', 'levels', 'economy', 'fun', 'gaming', 'utility']) {
   const mod = require(`./commands/${file}`);
   for (const c of mod) commands.set(c.data.name, c);
   Object.assign(buttons, mod.buttons || {});
@@ -59,13 +62,23 @@ function makeClient(privileged) {
     const setStatus = () => { const [type, name] = statuses[s++ % statuses.length]; c.user.setActivity(name, { type }); };
     setStatus();
     setInterval(setStatus, 30_000);
+    await cleanupSetup.run(c).catch((e) => console.error('[potes] nettoyage', e));
     await tempvoice.cleanup(c);
     xp.startVoiceTicker(c);
     timers.start(c);
   });
 
   // Nouveau serveur → les commandes y sont installées tout de suite
-  c.on(Events.GuildCreate, (g) => g.commands.set(commandBody()).catch(() => {}));
+  // Nouveau serveur → commandes installées + salon « ➕ Crée ton vocal » créé tout seul
+  c.on(Events.GuildCreate, async (g) => {
+    await g.commands.set(commandBody()).catch(() => {});
+    const conf = db.guild(g.id).config;
+    conf.channels ??= {};
+    if (conf.channels.voiceHub && g.channels.cache.has(conf.channels.voiceHub)) return;
+    const parent = g.channels.cache.find((ch) => ch.type === ChannelType.GuildVoice && ch.parentId)?.parentId;
+    const hub = await g.channels.create({ name: '➕ Crée ton vocal', type: ChannelType.GuildVoice, parent, position: 0 }).catch(() => null);
+    if (hub) { conf.channels.voiceHub = hub.id; conf.cleanedV2 = true; db.save(); console.log(`🔊 [potes] « ➕ Crée ton vocal » créé sur ${g.name}`); }
+  });
 
   c.on(Events.InteractionCreate, async (interaction) => {
     if (!interaction.inGuild()) return interaction.isRepliable() && interaction.reply({ content: 'Utilise-moi sur le serveur 😉' }).catch(() => {});
@@ -73,7 +86,7 @@ function makeClient(privileged) {
       if (interaction.isChatInputCommand()) {
         const cmd = commands.get(interaction.commandName);
         if (cmd) await cmd.execute(interaction);
-      } else if (interaction.isButton()) {
+      } else if (interaction.isButton() || interaction.isAnySelectMenu() || interaction.isModalSubmit()) {
         const [prefix, ...args] = interaction.customId.split(':');
         if (buttons[prefix]) await buttons[prefix](interaction, args);
       }

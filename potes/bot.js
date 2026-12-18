@@ -69,15 +69,15 @@ function makeClient(privileged) {
   });
 
   // Nouveau serveur → les commandes y sont installées tout de suite
-  // Nouveau serveur → commandes installées + salon « ➕ Crée ton vocal » créé tout seul
+  // Nouveau serveur → commandes installées + salon « Crée ton vocal » créé tout seul
   c.on(Events.GuildCreate, async (g) => {
     await g.commands.set(commandBody()).catch(() => {});
     const conf = db.guild(g.id).config;
     conf.channels ??= {};
     if (conf.channels.voiceHub && g.channels.cache.has(conf.channels.voiceHub)) return;
     const parent = g.channels.cache.find((ch) => ch.type === ChannelType.GuildVoice && ch.parentId)?.parentId;
-    const hub = await g.channels.create({ name: '➕ Crée ton vocal', type: ChannelType.GuildVoice, parent, position: 0 }).catch(() => null);
-    if (hub) { conf.channels.voiceHub = hub.id; conf.cleanedV2 = true; db.save(); console.log(`🔊 [potes] « ➕ Crée ton vocal » créé sur ${g.name}`); }
+    const hub = await g.channels.create({ name: 'Crée ton vocal', type: ChannelType.GuildVoice, parent, position: 0 }).catch(() => null);
+    if (hub) { conf.channels.voiceHub = hub.id; conf.renamedV1 = true; db.save(); console.log(`🔊 [potes] « Crée ton vocal » créé sur ${g.name}`); }
   });
 
   c.on(Events.InteractionCreate, async (interaction) => {

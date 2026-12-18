@@ -1,4 +1,4 @@
-// 🔊 Vocaux perso : rejoins « ➕ Crée ton vocal » → ton salon est créé et tu en es le 👑 chef.
+// 🔊 Vocaux perso : rejoins « Crée ton vocal » → ton salon est créé et tu en es le 👑 chef.
 // Un panneau de contrôle (boutons) est posté dans le chat du vocal. Le salon disparaît quand il est vide.
 const {
   ChannelType, PermissionFlagsBits, ActionRowBuilder, ButtonBuilder, ButtonStyle, UserSelectMenuBuilder,
@@ -99,7 +99,7 @@ async function onVoiceUpdate(oldState, newState) {
     const hub = newState.channel;
     try {
       const ch = await guild.channels.create({
-        name: `🎮 Vocal de ${member.displayName}`.slice(0, 100),
+        name: `Vocal de ${member.displayName}`.slice(0, 100),
         type: ChannelType.GuildVoice,
         parent: hub.parentId ?? undefined,
         bitrate: Math.min(guild.maximumBitrate || 96000, 96000),

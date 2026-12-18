@@ -12,7 +12,7 @@ module.exports = [
     execute(i) {
       const e = embed('Voici tout ce que je sais faire 👇').setTitle(`📖 Aide — ${i.client.user.username}`)
         .addFields(
-          { name: '🔊 Vocaux perso', value: 'Rejoins **➕ Crée ton vocal** → ton vocal est créé et tu es le 👑 **chef**. Un panneau de boutons apparaît dans le chat du vocal.\n`/voc nom` `/voc limite` `/voc verrouiller` `/voc ouvrir` `/voc cacher` `/voc afficher` `/voc inviter` `/voc expulser` `/voc bannir` `/voc chef` `/voc recuperer` `/voc panneau` `/voc info`\nSi le chef part, la couronne passe automatiquement à quelqu\'un d\'autre.' },
+          { name: '🔊 Vocaux perso', value: 'Rejoins **Crée ton vocal** → ton vocal est créé et tu es le 👑 **chef**. Un panneau de boutons apparaît dans le chat du vocal.\n`/voc nom` `/voc limite` `/voc verrouiller` `/voc ouvrir` `/voc cacher` `/voc afficher` `/voc inviter` `/voc expulser` `/voc bannir` `/voc chef` `/voc recuperer` `/voc panneau` `/voc info`\nSi le chef part, la couronne passe automatiquement à quelqu\'un d\'autre.' },
           { name: '🫂 Vocal & potes', value: '`/potes` avec qui tu passes le plus de temps • `/duos` les duos inséparables • `/classement` (temps en vocal)' },
           { name: '🆙 Niveaux', value: '`/rang` `/classement` — XP en vocal (à 2 minimum) et en écrivant' },
           { name: '🎮 Jeux', value: '`/lfg` cherche des joueurs • `/equipes` équipes avec ceux du vocal • `/quoijouer`' },

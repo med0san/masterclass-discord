@@ -8,7 +8,7 @@ const tvf = require('../features/tempvoice');
 function myVoice(i, needChef = true) {
   const ch = i.member.voice.channel;
   const t = ch && tvf.tv(i.guild.id, ch.id);
-  if (!t) { i.reply({ embeds: [err('Tu dois être dans un vocal perso (rejoins « ➕ Crée ton vocal »).')], flags: MessageFlags.Ephemeral }); return null; }
+  if (!t) { i.reply({ embeds: [err('Tu dois être dans un vocal perso (rejoins « Crée ton vocal »).')], flags: MessageFlags.Ephemeral }); return null; }
   if (needChef && t.owner !== i.user.id) { i.reply({ embeds: [err(`Seul le chef (<@${t.owner}>) peut faire ça.`)], flags: MessageFlags.Ephemeral, allowedMentions: { users: [] } }); return null; }
   return { ch, t };
 }
@@ -86,7 +86,7 @@ module.exports = [
     },
   },
   {
-    data: new SlashCommandBuilder().setName('installer').setDescription('🛠️ (Admin) Crée le salon « ➕ Crée ton vocal » (s\'il n\'existe pas)')
+    data: new SlashCommandBuilder().setName('installer').setDescription('🛠️ (Admin) Crée le salon « Crée ton vocal » (s\'il n\'existe pas)')
       .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
     async execute(i) {
       if (!isAdmin(i.member)) return i.reply({ embeds: [err('Réservé aux admins.')], flags: MessageFlags.Ephemeral });
@@ -98,7 +98,7 @@ module.exports = [
       const parent = i.member.voice.channel?.parentId
         || i.guild.channels.cache.find((c) => c.type === ChannelType.GuildVoice && c.parentId)?.parentId
         || undefined;
-      const hub = await i.guild.channels.create({ name: '➕ Crée ton vocal', type: ChannelType.GuildVoice, parent, position: 0 });
+      const hub = await i.guild.channels.create({ name: 'Crée ton vocal', type: ChannelType.GuildVoice, parent, position: 0 });
       g.config.channels.voiceHub = hub.id;
       db.save();
       i.reply({ embeds: [ok(`${hub} est prêt ! Rejoins-le pour avoir ton vocal perso 👑`)] });

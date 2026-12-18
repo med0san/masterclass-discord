@@ -1,0 +1,119 @@
+// Le cœur du bot. Utilisable seul (index.js) ou à côté d'un site (start(token) depuis server.js).
+const { Client, GatewayIntentBits, Partials, Events, ActivityType, MessageFlags } = require('discord.js');
+const { err } = require('./utils');
+const xp = require('./features/xp');
+const counting = require('./features/counting');
+const tempvoice = require('./features/tempvoice');
+const welcome = require('./features/welcome');
+const timers = require('./features/timers');
+
+const commands = new Map();
+const buttons = {};
+for (const file of ['setup', 'levels', 'economy', 'fun', 'gaming', 'utility']) {
+  const mod = require(`./commands/${file}`);
+  for (const c of mod) commands.set(c.data.name, c);
+  Object.assign(buttons, mod.buttons || {});
+}
+const commandBody = () => [...commands.values()].map((c) => c.data.toJSON());
+
+let client = null;
+
+// Active automatiquement les intents « Server Members » et « Message Content » de l'application
+async function enableIntents(token) {
+  const H = { Authorization: `Bot ${token}`, 'Content-Type': 'application/json' };
+  const GM = 1 << 14, GML = 1 << 15, MC = 1 << 18, MCL = 1 << 19;
+  try {
+    const r = await fetch('https://discord.com/api/v10/applications/@me', { headers: H });
+    if (!r.ok) return;
+    const app = await r.json();
+    const flags = app.flags || 0;
+    const want = (flags & (MC | MCL) ? 0 : MCL) | (flags & (GM | GML) ? 0 : GML);
+    if (!want) return;
+    const p = await fetch('https://discord.com/api/v10/applications/@me', { method: 'PATCH', headers: H, body: JSON.stringify({ flags: (flags & ((1 << 13) | GML | MCL)) | want }) });
+    console.log(p.ok ? '✔ [potes] Intents Discord activés automatiquement' : `⚠ [potes] Intents non activés (${p.status}) : active-les dans le portail Discord → Bot`);
+  } catch (e) { console.warn('[potes] intents :', e.message); }
+}
+
+function makeClient(privileged) {
+  const intents = [GatewayIntentBits.Guilds, GatewayIntentBits.GuildMessages, GatewayIntentBits.GuildVoiceStates];
+  if (privileged) intents.push(GatewayIntentBits.GuildMembers, GatewayIntentBits.MessageContent);
+  const c = new Client({ intents, partials: [Partials.GuildMember] });
+
+  c.once(Events.ClientReady, async () => {
+    console.log(`✅ [potes] Connecté en tant que ${c.user.tag} sur ${c.guilds.cache.size} serveur(s)`);
+    const body = commandBody();
+    try {
+      await c.application.commands.set([]); // retire les anciennes commandes globales
+      for (const g of c.guilds.cache.values()) await g.commands.set(body).catch((e) => console.warn(`[potes] commandes sur ${g.name} :`, e.message));
+      console.log(`✅ [potes] ${body.length} commandes installées sur chaque serveur`);
+    } catch (e) { console.error('❌ [potes] commandes :', e.message); }
+
+    const statuses = [
+      [ActivityType.Playing, 'Fortnite avec les potes'],
+      [ActivityType.Watching, '/aide pour tout voir'],
+      [ActivityType.Playing, 'Dead by Daylight 🔪'],
+      [ActivityType.Listening, 'vos vocaux 👂'],
+      [ActivityType.Competing, 'au /classement'],
+    ];
+    let s = 0;
+    const setStatus = () => { const [type, name] = statuses[s++ % statuses.length]; c.user.setActivity(name, { type }); };
+    setStatus();
+    setInterval(setStatus, 30_000);
+    await tempvoice.cleanup(c);
+    xp.startVoiceTicker(c);
+    timers.start(c);
+  });
+
+  // Nouveau serveur → les commandes y sont installées tout de suite
+  c.on(Events.GuildCreate, (g) => g.commands.set(commandBody()).catch(() => {}));
+
+  c.on(Events.InteractionCreate, async (interaction) => {
+    if (!interaction.inGuild()) return interaction.isRepliable() && interaction.reply({ content: 'Utilise-moi sur le serveur 😉' }).catch(() => {});
+    try {
+      if (interaction.isChatInputCommand()) {
+        const cmd = commands.get(interaction.commandName);
+        if (cmd) await cmd.execute(interaction);
+      } else if (interaction.isButton()) {
+        const [prefix, ...args] = interaction.customId.split(':');
+        if (buttons[prefix]) await buttons[prefix](interaction, args);
+      }
+    } catch (e) {
+      console.error(`[potes] [${interaction.commandName || interaction.customId}]`, e);
+      const payload = { embeds: [err('Oups, une erreur est survenue.')], flags: MessageFlags.Ephemeral };
+      if (interaction.replied || interaction.deferred) interaction.followUp(payload).catch(() => {});
+      else interaction.reply(payload).catch(() => {});
+    }
+  });
+
+  c.on(Events.MessageCreate, async (message) => {
+    if (!message.guild || message.author.bot || !message.member) return;
+    try {
+      if (await counting.onMessage(message)) return;
+      await xp.onMessage(message);
+    } catch (e) { console.error('[potes] message', e); }
+  });
+  c.on(Events.VoiceStateUpdate, (o, n) => tempvoice.onVoiceUpdate(o, n).catch((e) => console.error('[potes] voice', e)));
+  c.on(Events.GuildMemberAdd, (m) => welcome.onJoin(m).catch(() => {}));
+  c.on(Events.GuildMemberRemove, (m) => welcome.onLeave(m).catch(() => {}));
+  return c;
+}
+
+async function start(token) {
+  if (!token) { console.error('❌ [potes] Pas de token Discord'); return; }
+  await enableIntents(token);
+  client = makeClient(true);
+  try {
+    await client.login(token);
+  } catch (e) {
+    if (!/disallowed intents/i.test(e.message)) throw e;
+    console.warn('⚠ [potes] Intents refusés : le bot démarre sans (pas d\'accueil auto ni de #compteur). Active « Server Members » et « Message Content » dans le portail Discord → Bot.');
+    await client.destroy().catch(() => {});
+    client = makeClient(false);
+    await client.login(token);
+  }
+  return client;
+}
+
+const info = () => ({ ready: !!client?.isReady(), name: client?.isReady() ? client.user.username : null, guilds: client?.guilds.cache.size || 0 });
+
+module.exports = { start, info, getClient: () => client };

@@ -44,7 +44,7 @@ async function resolveGuild() {
   return CFG.guildId;
 }
 
-const bot = require("./bot")(CFG);
+const bot = require("./potes/adapter")(CFG); // bot des potes (ancien bot : require("./bot")(CFG))
 
 /* ---------------- sessions (cookie signé) ---------------- */
 const COOKIE = "mc_sid";

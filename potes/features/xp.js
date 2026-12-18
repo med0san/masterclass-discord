@@ -1,0 +1,73 @@
+const cfg = require('../config');
+const db = require('../db');
+const { levelInfo, rand, embed, channelByKey, money } = require('../utils');
+
+const LEVEL_UP_LINES = [
+  '{u} vient de passer **niveau {l}** ! 🔥',
+  'GG {u}, te voilà **niveau {l}** ! 🎉',
+  '{u} monte en puissance : **niveau {l}** ⚡',
+  'Attention, {u} est maintenant **niveau {l}** 😤',
+  '{u} a level up ! **Niveau {l}** débloqué 🚀',
+];
+
+async function addXp(member, amount, fallbackChannel) {
+  if (!member || member.user.bot) return;
+  const u = db.user(member.guild.id, member.id);
+  const before = levelInfo(u.xp).level;
+  u.xp += amount;
+  const after = levelInfo(u.xp).level;
+  u.level = after;
+  db.save();
+  if (after <= before) return;
+
+  // Récompense en pièces à chaque niveau
+  const reward = after * 50;
+  u.coins += reward;
+
+  // Rôles de niveau
+  let roleTxt = '';
+  for (const lr of cfg.LEVEL_ROLES) {
+    if (after >= lr.level) {
+      const role = member.guild.roles.cache.find((r) => r.name === lr.name);
+      if (role && !member.roles.cache.has(role.id)) {
+        await member.roles.add(role).catch(() => {});
+        if (lr.level > before) roleTxt = `\nNouveau rôle débloqué : ${role} !`;
+      }
+    }
+  }
+
+  const line = LEVEL_UP_LINES[rand(0, LEVEL_UP_LINES.length - 1)].replace('{u}', `${member}`).replace('{l}', after);
+  const ch = channelByKey(member.guild, 'levels') || fallbackChannel;
+  if (ch?.isTextBased()) {
+    ch.send({ content: `${member}`, embeds: [embed(`${line}\n+${money(reward)} de bonus${roleTxt}`, cfg.COLOR_GOLD).setThumbnail(member.displayAvatarURL())] }).catch(() => {});
+  }
+}
+
+async function onMessage(message) {
+  const u = db.user(message.guild.id, message.author.id);
+  u.messages++;
+  if (Date.now() - u.lastMsgXp < cfg.XP_MSG_COOLDOWN_MS) return db.save();
+  u.lastMsgXp = Date.now();
+  await addXp(message.member, rand(cfg.XP_PER_MSG_MIN, cfg.XP_PER_MSG_MAX), message.channel);
+}
+
+// Toutes les minutes : XP aux gens en vocal (pas seuls, pas sourds, pas en AFK)
+function startVoiceTicker(client) {
+  setInterval(() => {
+    for (const guild of client.guilds.cache.values()) {
+      const afkId = db.guild(guild.id).config.channels?.voiceAfk || guild.afkChannelId;
+      for (const ch of guild.channels.cache.values()) {
+        if (!ch.isVoiceBased() || ch.id === afkId) continue;
+        const humans = ch.members.filter((m) => !m.user.bot);
+        if (humans.size < 2) continue;
+        for (const m of humans.values()) {
+          if (m.voice.selfDeaf || m.voice.serverDeaf) continue;
+          db.user(guild.id, m.id).voiceMinutes++;
+          addXp(m, cfg.XP_PER_VOICE_MIN, null);
+        }
+      }
+    }
+  }, 60_000);
+}
+
+module.exports = { addXp, onMessage, startVoiceTicker };

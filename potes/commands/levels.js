@@ -27,7 +27,7 @@ module.exports = [
       if (!mine.length) return interaction.reply({ embeds: [embed(`${target} n'a encore passé de temps en vocal avec personne. Allez, en voc ! 🎙️`)], allowedMentions: { users: [] } });
       const medals = ['🥇', '🥈', '🥉'];
       const lines = mine.map((p, idx) => `${medals[idx] || `\`#${idx + 1}\``} <@${p.id}> — **${hm(p.min)}** ensemble`);
-      interaction.reply({ embeds: [embed(lines.join('\n'), 0xff6b9d).setTitle(`🫂 Les potes de vocal de ${target.displayName || target.username}`).setFooter({ text: 'Compté quand vous êtes au moins 2 dans le même vocal' })], allowedMentions: { users: [] } });
+      interaction.reply({ embeds: [embed(lines.join('\n'), 0xff6b9d).setTitle(`🫂 Les potes de vocal de ${target.displayName || target.username}`).setFooter({ text: 'Compté quand vous êtes au moins 2 dans le même vocal, sans les AFK' })], allowedMentions: { users: [] } });
     },
   },
   {

@@ -4,6 +4,7 @@ const { err } = require('./utils');
 const xp = require('./features/xp');
 const counting = require('./features/counting');
 const tempvoice = require('./features/tempvoice');
+const afk = require('./features/afk');
 const welcome = require('./features/welcome');
 const timers = require('./features/timers');
 const cleanupSetup = require('./features/cleanup');
@@ -17,6 +18,7 @@ for (const file of ['voc', 'setup', 'levels', 'economy', 'fun', 'gaming', 'utili
   for (const c of mod) commands.set(c.data.name, c);
   Object.assign(buttons, mod.buttons || {});
 }
+buttons.afk = (i, args) => afk.handle(i, args);
 const commandBody = () => [...commands.values()].map((c) => c.data.toJSON());
 
 let client = null;
@@ -82,6 +84,7 @@ function makeClient(privileged) {
 
   c.on(Events.InteractionCreate, async (interaction) => {
     if (!interaction.inGuild()) return interaction.isRepliable() && interaction.reply({ content: 'Utilise-moi sur le serveur 😉' }).catch(() => {});
+    afk.markActive(interaction.member);
     try {
       if (interaction.isChatInputCommand()) {
         const cmd = commands.get(interaction.commandName);
@@ -100,12 +103,16 @@ function makeClient(privileged) {
 
   c.on(Events.MessageCreate, async (message) => {
     if (!message.guild || message.author.bot || !message.member) return;
+    afk.markActive(message.member);
     try {
       if (await counting.onMessage(message)) return;
       await xp.onMessage(message);
     } catch (e) { console.error('[potes] message', e); }
   });
-  c.on(Events.VoiceStateUpdate, (o, n) => tempvoice.onVoiceUpdate(o, n).catch((e) => console.error('[potes] voice', e)));
+  c.on(Events.VoiceStateUpdate, (o, n) => {
+    try { afk.onVoiceUpdate(o, n); } catch (e) { console.error('[potes] afk', e); }
+    tempvoice.onVoiceUpdate(o, n).catch((e) => console.error('[potes] voice', e));
+  });
   c.on(Events.GuildMemberAdd, (m) => welcome.onJoin(m).catch(() => {}));
   c.on(Events.GuildMemberRemove, (m) => welcome.onLeave(m).catch(() => {}));
   return c;

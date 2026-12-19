@@ -1,5 +1,6 @@
 const cfg = require('../config');
 const db = require('../db');
+const afk = require('./afk');
 const { levelInfo, rand, embed, channelByKey, money } = require('../utils');
 
 const LEVEL_UP_LINES = [
@@ -51,31 +52,40 @@ async function onMessage(message) {
   await addXp(message.member, rand(cfg.XP_PER_MSG_MIN, cfg.XP_PER_MSG_MAX), message.channel);
 }
 
-// Toutes les minutes : XP aux gens en vocal (pas seuls, pas sourds, pas en AFK)
-function startVoiceTicker(client) {
-  setInterval(() => {
-    for (const guild of client.guilds.cache.values()) {
-      const afkId = db.guild(guild.id).config.channels?.voiceAfk || guild.afkChannelId;
-      for (const ch of guild.channels.cache.values()) {
-        if (!ch.isVoiceBased() || ch.id === afkId) continue;
-        const humans = ch.members.filter((m) => !m.user.bot);
-        if (humans.size < 2) continue;
-        // Temps passé ensemble en vocal (pour /potes)
-        const g = db.guild(guild.id);
-        g.pairs ??= {};
-        const ids = [...humans.keys()].sort();
-        for (let a = 0; a < ids.length; a++) for (let b = a + 1; b < ids.length; b++) {
-          const k = `${ids[a]}-${ids[b]}`;
-          g.pairs[k] = (g.pairs[k] || 0) + 1;
-        }
-        for (const m of humans.values()) {
-          if (m.voice.selfDeaf || m.voice.serverDeaf) continue;
-          db.user(guild.id, m.id).voiceMinutes++;
-          addXp(m, cfg.XP_PER_VOICE_MIN, ch);
-        }
+// Toutes les minutes : XP aux gens en vocal qui ne sont pas AFK, s'ils sont au moins 2 présents
+async function voiceTick(client) {
+  const now = Date.now();
+  for (const guild of client.guilds.cache.values()) {
+    const afkId = db.guild(guild.id).config.channels?.voiceAfk || guild.afkChannelId;
+    for (const ch of guild.channels.cache.values()) {
+      if (!ch.isVoiceBased() || ch.id === afkId) continue;
+      const humans = ch.members.filter((m) => !m.user.bot);
+      if (humans.filter((m) => !afk.isAfk(m, now)).size < 2) continue;
+
+      // Vérifie que les gens sont bien là (pose la question / passe en AFK sans réponse)
+      for (const m of humans.values()) if (!afk.isAfk(m, now)) await afk.checkPresence(m, ch, now).catch(() => {});
+
+      const present = humans.filter((m) => !afk.isAfk(m, now));
+      if (present.size < 2) continue;
+
+      // Temps passé ensemble en vocal (pour /potes), seulement entre gens présents
+      const g = db.guild(guild.id);
+      g.pairs ??= {};
+      const ids = [...present.keys()].sort();
+      for (let a = 0; a < ids.length; a++) for (let b = a + 1; b < ids.length; b++) {
+        const k = `${ids[a]}-${ids[b]}`;
+        g.pairs[k] = (g.pairs[k] || 0) + 1;
+      }
+      for (const m of present.values()) {
+        db.user(guild.id, m.id).voiceMinutes++;
+        addXp(m, cfg.XP_PER_VOICE_MIN, ch);
       }
     }
-  }, 60_000);
+  }
 }
 
-module.exports = { addXp, onMessage, startVoiceTicker };
+function startVoiceTicker(client) {
+  setInterval(() => voiceTick(client).catch((e) => console.error('[potes] xp vocal', e)), 60_000);
+}
+
+module.exports = { addXp, onMessage, startVoiceTicker, voiceTick };

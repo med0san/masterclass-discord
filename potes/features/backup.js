@@ -1,0 +1,110 @@
+// 💾 Sauvegarde des données du bot DANS Discord, pour qu'un redéploiement n'efface plus rien.
+// L'hébergeur efface les fichiers du conteneur à chaque mise à jour du code. Donc :
+//   - toutes les 2 min (et à l'arrêt), les données du serveur sont envoyées en fichier
+//     dans un salon privé « sauvegarde-bot » (un seul message, modifié à chaque fois) ;
+//   - une copie du jour est gardée en plus (les 7 derniers jours) en cas de pépin ;
+//   - au démarrage, si la sauvegarde est plus récente que les données locales, on la recharge.
+const { ChannelType, PermissionFlagsBits, AttachmentBuilder } = require('discord.js');
+const db = require('../db');
+
+const TOPIC = 'potes:sauvegarde — fichier de sauvegarde du bot, ne pas supprimer ni écrire ici';
+const EVERY_MS = 2 * 60_000;
+const KEEP_DAILY = 7;
+const LATEST = '💾 Sauvegarde (dernière)';
+const DAILY = '🗓️ Copie du';
+
+let client = null;
+let current = null;
+
+async function findChannel(guild, create) {
+  let ch = guild.channels.cache.find((c) => c.type === ChannelType.GuildText && c.topic?.startsWith('potes:sauvegarde'));
+  if (ch || !create) return ch || null;
+  ch = await guild.channels.create({
+    name: '💾｜・sauvegarde-bot',
+    type: ChannelType.GuildText,
+    topic: TOPIC,
+    permissionOverwrites: [
+      { id: guild.roles.everyone.id, deny: [PermissionFlagsBits.ViewChannel] },
+      { id: guild.members.me.id, allow: [PermissionFlagsBits.ViewChannel, PermissionFlagsBits.SendMessages, PermissionFlagsBits.AttachFiles, PermissionFlagsBits.ReadMessageHistory, PermissionFlagsBits.ManageMessages] },
+    ],
+    reason: 'Sauvegarde des niveaux, pièces et stats du bot',
+  }).catch((e) => { console.error('[potes] sauvegarde : salon impossible à créer :', e.message); return null; });
+  return ch;
+}
+
+const botMessages = async (ch, botId) => [...(await ch.messages.fetch({ limit: 50 }).catch(() => new Map())).values()]
+  .filter((m) => m.author.id === botId && m.attachments.size);
+
+// Au démarrage : recharge la sauvegarde si elle est plus récente. Renvoie true si une sauvegarde existe.
+async function restore(guild) {
+  const ch = await findChannel(guild, false);
+  if (!ch) return false;
+  const msgs = (await botMessages(ch, guild.members.me.id)).sort((a, b) => (b.editedTimestamp || b.createdTimestamp) - (a.editedTimestamp || a.createdTimestamp));
+  for (const m of msgs) {
+    try {
+      const res = await fetch(m.attachments.first().url);
+      if (!res.ok) continue;
+      const saved = await res.json();
+      if (!saved?.data?.users) continue;
+      const local = db.guild(guild.id);
+      if ((saved.savedAt || 0) > (local.savedAt || 0)) {
+        db.replaceGuild(guild.id, { ...saved.data, savedAt: saved.savedAt });
+        db.save();
+        console.log(`💾 [potes] ${guild.name} : sauvegarde du ${new Date(saved.savedAt).toISOString()} rechargée (${Object.keys(saved.data.users).length} membres)`);
+      }
+      return true;
+    } catch (e) {
+      console.warn('[potes] sauvegarde illisible, on essaie la précédente :', e.message);
+    }
+  }
+  return false;
+}
+
+async function backupGuild(guild) {
+  const ch = await findChannel(guild, true);
+  if (!ch) return;
+  const g = db.guild(guild.id);
+  const savedAt = Date.now();
+  g.savedAt = savedAt;
+  const file = () => new AttachmentBuilder(Buffer.from(JSON.stringify({ guildId: guild.id, savedAt, data: g })), { name: `potes-${guild.id}.json` });
+  const msgs = await botMessages(ch, guild.members.me.id);
+
+  const latest = msgs.find((m) => m.content.startsWith(LATEST));
+  const content = `${LATEST} — <t:${Math.floor(savedAt / 1000)}:R>`;
+  if (latest) await latest.edit({ content, files: [file()], attachments: [] });
+  else await ch.send({ content, files: [file()] });
+
+  // Une copie par jour, on garde les 7 dernières
+  const day = new Date(savedAt).toISOString().slice(0, 10);
+  const daily = msgs.filter((m) => m.content.startsWith(DAILY)).sort((a, b) => b.createdTimestamp - a.createdTimestamp);
+  if (!daily.some((m) => m.content.includes(day))) {
+    await ch.send({ content: `${DAILY} ${day}`, files: [file()] });
+    for (const old of daily.slice(KEEP_DAILY - 1)) await old.delete().catch(() => {});
+  }
+  db.save();
+}
+
+function backupAll() {
+  if (!client?.isReady()) return Promise.resolve();
+  if (current) return current; // une sauvegarde est déjà en cours : on attend celle-là
+  current = (async () => {
+    for (const guild of client.guilds.cache.values()) await backupGuild(guild).catch((e) => console.error(`[potes] sauvegarde ${guild.name} :`, e.message));
+  })().finally(() => { current = null; });
+  return current;
+}
+
+function start(c) {
+  client = c;
+  setInterval(backupAll, EVERY_MS);
+  // À l'arrêt (redéploiement) : dernière sauvegarde avant de quitter
+  if (!process.listenerCount('SIGTERM')) {
+    process.once('SIGTERM', async () => {
+      console.log('💾 [potes] arrêt : dernière sauvegarde…');
+      await Promise.race([backupAll(), new Promise((r) => setTimeout(r, 8000))]);
+      db.saveNow();
+      process.exit(0);
+    });
+  }
+}
+
+module.exports = { start, restore, backupAll };

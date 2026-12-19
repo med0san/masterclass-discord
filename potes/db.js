@@ -54,8 +54,14 @@ function user(guildId, userId) {
   return g.users[userId];
 }
 
+// Remplace toutes les données d'un serveur (rechargement d'une sauvegarde)
+function replaceGuild(id, g) {
+  data.guilds[id] = g;
+  return guild(id);
+}
+
 load();
 // Sauvegarde finale à l'arrêt (fonctionne aussi quand le bot tourne à côté du site)
 process.on('exit', saveNow);
 
-module.exports = { guild, user, save, saveNow };
+module.exports = { guild, user, save, saveNow, replaceGuild };

@@ -5,6 +5,8 @@ const xp = require('./features/xp');
 const counting = require('./features/counting');
 const tempvoice = require('./features/tempvoice');
 const afk = require('./features/afk');
+const backup = require('./features/backup');
+const recover = require('./features/recover');
 const welcome = require('./features/welcome');
 const timers = require('./features/timers');
 const cleanupSetup = require('./features/cleanup');
@@ -46,6 +48,15 @@ function makeClient(privileged) {
 
   c.once(Events.ClientReady, async () => {
     console.log(`✅ [potes] Connecté en tant que ${c.user.tag} sur ${c.guilds.cache.size} serveur(s)`);
+    // D'abord : recharger les données sauvegardées dans Discord (le conteneur repart de zéro à chaque déploiement)
+    for (const g of c.guilds.cache.values()) {
+      try {
+        const hadBackup = await backup.restore(g);
+        if (!hadBackup) await recover.run(g, c);
+      } catch (e) { console.error(`[potes] restauration ${g.name}`, e); }
+    }
+    backup.start(c);
+    backup.backupAll();
     const body = commandBody();
     try {
       await c.application.commands.set([]); // retire les anciennes commandes globales

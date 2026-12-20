@@ -49,7 +49,7 @@ function scratchRows(id, s) {
   for (let r = 0; r < 3; r++) {
     rows.push(new ActionRowBuilder().addComponents(...[0, 1, 2].map((c) => {
       const k = r * 3 + c, shown = s.revealed[k];
-      return new ButtonBuilder().setCustomId(`grat:${id}:${k}`).setLabel(shown ? s.grid[k] : '❔').setStyle(shown ? (s.grid[k] === s.sym ? ButtonStyle.Success : ButtonStyle.Secondary) : ButtonStyle.Primary).setDisabled(shown || s.done);
+      return new ButtonBuilder().setCustomId(`grat:${id}:${k}`).setLabel(shown ? s.grid[k] : '❔').setStyle(shown ? (s.done && s.grid[k] === s.sym ? ButtonStyle.Success : ButtonStyle.Secondary) : ButtonStyle.Primary).setDisabled(shown || s.done);
     })));
   }
   rows.push(new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`grat:${id}:all`).setLabel('Tout gratter').setEmoji('🪙').setStyle(ButtonStyle.Danger).setDisabled(s.done)));
@@ -58,7 +58,7 @@ function scratchRows(id, s) {
 const scratchEmbed = (s, user) => embed(
   s.done
     ? (s.prize ? `🎉 ${user} trouve 3 × ${s.sym} et gagne ${money(s.prize)} !` : `😶 Pas de ligne gagnante pour ${user}… retente ta chance !`)
-    : `Gratte les cases ! 3 symboles identiques = gagné.\n💎 ${money(20000)} • 7️⃣ ${money(5000)} • 🍒 ${money(1000)} • 🍋 ${money(400)} • ⭐ ${money(200)}`,
+    : `Clique sur les **❔** pour gratter les cases une par une (ou **Tout gratter** d'un coup).\nSi tu trouves **3 fois le même symbole**, tu gagnes :\n💎 ${money(20000)} • 7️⃣ ${money(5000)} • 🍒 ${money(1000)} • 🍋 ${money(400)} • ⭐ ${money(200)}`,
   s.done && s.prize ? cfg.COLOR_OK : cfg.COLOR
 ).setTitle('🎟️ Ticket à gratter');
 

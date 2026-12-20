@@ -52,7 +52,7 @@ async function onMessage(message) {
   await addXp(message.member, rand(cfg.XP_PER_MSG_MIN, cfg.XP_PER_MSG_MAX), message.channel);
 }
 
-// Toutes les minutes : XP aux gens en vocal qui ne sont pas AFK, s'ils sont au moins 2 présents
+// Toutes les minutes : XP aux gens en vocal qui ne sont pas AFK (voir afk.js), s'ils sont au moins 2 présents
 async function voiceTick(client) {
   const now = Date.now();
   for (const guild of client.guilds.cache.values()) {
@@ -60,11 +60,6 @@ async function voiceTick(client) {
     for (const ch of guild.channels.cache.values()) {
       if (!ch.isVoiceBased() || ch.id === afkId) continue;
       const humans = ch.members.filter((m) => !m.user.bot);
-      if (humans.filter((m) => !afk.isAfk(m, now)).size < 2) continue;
-
-      // Vérifie que les gens sont bien là (pose la question / passe en AFK sans réponse)
-      for (const m of humans.values()) if (!afk.isAfk(m, now)) await afk.checkPresence(m, ch, now).catch(() => {});
-
       const present = humans.filter((m) => !afk.isAfk(m, now));
       if (present.size < 2) continue;
 

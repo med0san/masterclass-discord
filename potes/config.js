@@ -93,7 +93,6 @@ module.exports = {
   XP_PER_VOICE_MIN: 8,
 
   // AFK en vocal (en minutes) : pas d'XP vocal ni de temps /potes pour les absents
-  AFK_MUTE_MIN: 20, // micro coupé depuis ce temps sans rien faire → AFK
-  AFK_CHECK_MIN: 45, // aucune activité depuis ce temps → le bot demande « t'es là ? »
-  AFK_CHECK_ANSWER_MIN: 10, // temps pour cliquer « Je suis là ! » avant d'être compté AFK
+  // Dans le vocal écouté par le bot : pas parlé depuis ce temps (sans caméra/stream ni autre activité) → AFK
+  AFK_SILENCE_MIN: 20,
 };

@@ -7,6 +7,7 @@ const tempvoice = require('./features/tempvoice');
 const afk = require('./features/afk');
 const backup = require('./features/backup');
 const recover = require('./features/recover');
+const listen = require('./features/listen');
 const welcome = require('./features/welcome');
 const timers = require('./features/timers');
 const cleanupSetup = require('./features/cleanup');
@@ -78,6 +79,7 @@ function makeClient(privileged) {
     await cleanupSetup.run(c).catch((e) => console.error('[potes] nettoyage', e));
     await tempvoice.cleanup(c);
     xp.startVoiceTicker(c);
+    listen.start(c);
     timers.start(c);
   });
 
@@ -121,7 +123,7 @@ function makeClient(privileged) {
     } catch (e) { console.error('[potes] message', e); }
   });
   c.on(Events.VoiceStateUpdate, (o, n) => {
-    try { afk.onVoiceUpdate(o, n); } catch (e) { console.error('[potes] afk', e); }
+    try { afk.onVoiceUpdate(o, n); listen.onVoiceUpdate(o, n); } catch (e) { console.error('[potes] afk', e); }
     tempvoice.onVoiceUpdate(o, n).catch((e) => console.error('[potes] voice', e));
   });
   c.on(Events.GuildMemberAdd, (m) => welcome.onJoin(m).catch(() => {}));

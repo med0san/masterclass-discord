@@ -1,6 +1,6 @@
 // Le cœur du bot. Utilisable seul (index.js) ou à côté d'un site (start(token) depuis server.js).
 const { Client, GatewayIntentBits, Partials, Events, ActivityType, MessageFlags } = require('discord.js');
-const { err } = require('./utils');
+const { err, channelByKey, isAdmin } = require('./utils');
 const xp = require('./features/xp');
 const counting = require('./features/counting');
 const tempvoice = require('./features/tempvoice');
@@ -25,6 +25,15 @@ for (const file of ['voc', 'setup', 'config', 'levels', 'economy', 'extras', 'fo
   Object.assign(buttons, mod.buttons || {});
 }
 buttons.afk = (i, args) => afk.handle(i, args);
+// Le salon de chaque commande (catégorie BOT, voir features/botchannels.js)
+const CHANNEL_OF = {};
+for (const [key, names] of Object.entries({
+  casino: ['coffre', 'gratter', 'roue', 'fusee', 'machine', 'blackjack', 'pileouface'],
+  economy: ['daily', 'travail', 'solde', 'donner', 'boutique', 'loterie', 'bourse', 'investir', 'alliance'],
+  heists: ['braquage', 'pari', 'vol', 'duel'],
+  gacha: ['roll', 'collection', 'vendreperso', 'echangeperso'],
+  events: ['attaquer'],
+})) for (const n of names) CHANNEL_OF[n] = key;
 const commandBody = () => [...commands.values()].map((c) => c.data.toJSON());
 
 let client = null;
@@ -110,6 +119,12 @@ function makeClient(privileged) {
     afk.markActive(interaction.member);
     try {
       if (interaction.isChatInputCommand()) {
+        // Chaque jeu dans son salon (si ce salon existe) ; les admins peuvent tout faire partout
+        const key = CHANNEL_OF[interaction.commandName];
+        const home = key && channelByKey(interaction.guild, key);
+        if (home && interaction.channelId !== home.id && !isAdmin(interaction.member)) {
+          return interaction.reply({ embeds: [err(`Cette commande se fait dans ${home} 😉`)], flags: MessageFlags.Ephemeral });
+        }
         const cmd = commands.get(interaction.commandName);
         if (cmd) await cmd.execute(interaction);
       } else if (interaction.isButton() || interaction.isAnySelectMenu() || interaction.isModalSubmit()) {

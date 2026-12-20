@@ -9,6 +9,7 @@ const backup = require('./features/backup');
 const recover = require('./features/recover');
 const listen = require('./features/listen');
 const weekly = require('./features/weekly');
+const events = require('./features/events');
 const welcome = require('./features/welcome');
 const timers = require('./features/timers');
 const cleanupSetup = require('./features/cleanup');
@@ -17,7 +18,7 @@ const db = require('./db');
 
 const commands = new Map();
 const buttons = {};
-for (const file of ['voc', 'setup', 'config', 'levels', 'economy', 'extras', 'fun', 'gaming', 'utility']) {
+for (const file of ['voc', 'setup', 'config', 'levels', 'economy', 'extras', 'fortune', 'fun', 'gaming', 'utility']) {
   const mod = require(`./commands/${file}`);
   for (const c of mod) commands.set(c.data.name, c);
   Object.assign(buttons, mod.buttons || {});
@@ -82,6 +83,7 @@ function makeClient(privileged) {
     xp.startVoiceTicker(c);
     listen.start(c);
     weekly.start(c);
+    events.start(c);
     timers.start(c);
   });
 
@@ -120,6 +122,7 @@ function makeClient(privileged) {
     if (!message.guild || message.author.bot || !message.member) return;
     afk.markActive(message.member);
     try {
+      if (await events.onMessage(message)) return;
       if (await counting.onMessage(message)) return;
       await xp.onMessage(message);
     } catch (e) { console.error('[potes] message', e); }

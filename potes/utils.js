@@ -63,10 +63,11 @@ function parseDuration(str) {
 }
 
 function cooldownLeft(last, ms) {
-  const left = last + ms - Date.now();
+  const left = (last || 0) + ms - Date.now();
   if (left <= 0) return null;
-  const h = Math.floor(left / 3600000), m = Math.floor((left % 3600000) / 60000), s = Math.ceil((left % 60000) / 1000);
-  return h ? `${h} h ${m} min` : m ? `${m} min ${s} s` : `${s} s`;
+  const t = Math.ceil(left / 1000); // en secondes, arrondi au-dessus (évite « 9 min 60 s »)
+  const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+  return h ? `${h} h ${m} min` : m ? `${m} min${s ? ` ${s} s` : ""}` : `${s} s`;
 }
 
 module.exports = { xpForLevel, levelInfo, bar, fmt, money, rand, pick, embed, ok, err, isAdmin, channelByKey, parseDuration, cooldownLeft };

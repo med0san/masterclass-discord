@@ -1,0 +1,248 @@
+// ⚡ Événements surprise (heures tirées au hasard chaque jour, heure de Paris) :
+//   💰 Drop de pièces : un coffre avec un bouton, le premier qui clique gagne.
+//   🌧️ Pluie de pièces : tous ceux qui sont en vocal (et pas AFK) reçoivent des pièces.
+//   👹 Boss du serveur : tout le monde tape avec /attaquer, le butin est partagé selon les dégâts.
+//   🧠 Question éclair : le premier qui répond juste dans le salon gagne.
+const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
+const cfg = require('../config');
+const db = require('../db');
+const { embed, channelByKey, money, fmt, rand, pick } = require('../utils');
+const afk = require('./afk');
+
+const PLAN = { drop: 2, pluie: 1, boss: 1, question: 2 }; // combien par jour
+const HOURS = [11, 23]; // entre 11h et 23h
+const BOSS = { MINUTES: 60, LOOT: 20000, LAST_HIT: 2000, HP_PER_MEMBER: 1500, MIN_HP: 6000, COOLDOWN_S: 30 };
+const QUESTION_MINUTES = 3;
+
+const live = new Map(); // guildId → { drop, boss, question }
+const L = (gid) => { if (!live.has(gid)) live.set(gid, {}); return live.get(gid); };
+const eventChannel = (guild) => channelByKey(guild, 'general') || channelByKey(guild, 'announces') || guild.systemChannel;
+
+function parisNow() {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date());
+  const get = (t) => parts.find((p) => p.type === t).value;
+  return { date: `${get('year')}-${get('month')}-${get('day')}`, min: (+get('hour') % 24) * 60 + +get('minute') };
+}
+
+// ---------- 💰 Drop ----------
+async function startDrop(guild, amount = pick([1000, 1500, 2000, 3000, 3000, 5000])) {
+  const ch = eventChannel(guild);
+  if (!ch) return null;
+  const msg = await ch.send({
+    embeds: [embed(`💰 Un coffre de ${money(amount)} vient de tomber !\nLe premier qui clique le garde.`, cfg.COLOR_GOLD).setTitle('🎁 Drop de pièces')],
+    components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('ev:drop').setLabel('Attraper !').setEmoji('🫳').setStyle(ButtonStyle.Success))],
+  }).catch(() => null);
+  if (msg) L(guild.id).drop = { messageId: msg.id, amount, taken: false };
+  return msg;
+}
+
+// ---------- 🌧️ Pluie en vocal ----------
+async function startRain(guild, amount = rand(300, 800)) {
+  const lucky = [];
+  for (const ch of guild.channels.cache.values()) {
+    if (!ch.isVoiceBased?.() || ch.id === guild.afkChannelId) continue;
+    for (const m of ch.members.values()) if (!m.user.bot && !afk.isAfk(m)) lucky.push(m);
+  }
+  if (!lucky.length) return null;
+  for (const m of lucky) db.user(guild.id, m.id).coins += amount;
+  db.save();
+  const ch = eventChannel(guild);
+  await ch?.send({
+    embeds: [embed(`🌧️ **Pluie de pièces en vocal !** Chacun reçoit ${money(amount)} :\n${lucky.map((m) => `${m}`).join(' ')}\n\nPas en vocal ? Dommage, la prochaine fois 😏`, cfg.COLOR_GOLD)],
+    allowedMentions: { users: [] },
+  }).catch(() => {});
+  return lucky.length;
+}
+
+// ---------- 👹 Boss ----------
+const BOSSES = [
+  ['👹 Le Démon du Lag', 'Il fait ramer tout le serveur.'],
+  ['🐉 Le Dragon des Rankeds', 'Il a mangé ton dernier rang.'],
+  ['🤖 Le Bot Rebelle', 'Il veut prendre ma place.'],
+  ['🧟 Le Zombie AFK', 'Il dort en vocal depuis 3 jours.'],
+  ['👾 Le Boss Final du Wi-Fi', 'Il coupe la connexion au pire moment.'],
+];
+const hpBar = (hp, max) => { const n = Math.round((hp / max) * 15); return '🟥'.repeat(n) + '⬛'.repeat(15 - n); };
+function bossEmbed(b, end) {
+  const topDmg = Object.entries(b.dmg).sort((a, c) => c[1] - a[1]).slice(0, 5).map(([id, d], i) => `${['🥇', '🥈', '🥉', '4.', '5.'][i]} <@${id}> — ${fmt(d)}`).join('\n') || '*personne n\'a encore tapé*';
+  return embed(
+    `${b.desc}\n\n${hpBar(b.hp, b.max)}\n**${fmt(b.hp)} / ${fmt(b.max)} PV**\n\n` +
+      (end || `⚔️ Tapez-le avec \`/attaquer\` (toutes les ${BOSS.COOLDOWN_S} s) !\n💰 Butin : ${money(BOSS.LOOT)} partagé selon les dégâts + ${money(BOSS.LAST_HIT)} pour le coup final\n⏰ Il s'enfuit <t:${Math.floor(b.until / 1000)}:R>`) +
+      `\n\n**Meilleurs dégâts**\n${topDmg}`,
+    end ? cfg.COLOR_GOLD : 0xc0392b
+  ).setTitle(b.name);
+}
+async function startBoss(guild) {
+  if (L(guild.id).boss) return null;
+  const ch = eventChannel(guild);
+  if (!ch) return null;
+  const active = Object.values(db.guild(guild.id).users).filter((u) => u.xp > 0).length;
+  const max = Math.max(BOSS.MIN_HP, active * BOSS.HP_PER_MEMBER);
+  const [name, desc] = pick(BOSSES);
+  const b = { name, desc, hp: max, max, dmg: {}, last: {}, until: Date.now() + BOSS.MINUTES * 60_000, channelId: ch.id };
+  const msg = await ch.send({ content: '⚔️ **UN BOSS APPARAÎT !**', embeds: [bossEmbed(b)] }).catch(() => null);
+  if (!msg) return null;
+  b.messageId = msg.id;
+  L(guild.id).boss = b;
+  return b;
+}
+async function refreshBoss(guild, end) {
+  const b = L(guild.id).boss;
+  if (!b) return;
+  const ch = guild.channels.cache.get(b.channelId);
+  const msg = ch && (await ch.messages.fetch(b.messageId).catch(() => null));
+  if (msg) await msg.edit({ embeds: [bossEmbed(b, end)] }).catch(() => {});
+}
+async function endBoss(guild, killerId) {
+  const b = L(guild.id).boss;
+  if (!b) return;
+  L(guild.id).boss = null;
+  const ch = guild.channels.cache.get(b.channelId);
+  if (!killerId) {
+    await refreshBoss(guild, '💨 **Il s\'est enfui !** Pas assez de dégâts… personne ne gagne rien.');
+    L(guild.id).boss = null;
+    ch?.send({ embeds: [embed(`💨 ${b.name} s'est enfui avec ${fmt(b.hp)} PV restants. La prochaine fois, appelez du renfort !`, 0x95a5a6)] }).catch(() => {});
+    return;
+  }
+  const total = Object.values(b.dmg).reduce((s, d) => s + d, 0) || 1;
+  const gains = Object.entries(b.dmg).map(([id, d]) => {
+    const g = Math.floor((BOSS.LOOT * d) / total) + (id === killerId ? BOSS.LAST_HIT : 0);
+    db.user(guild.id, id).coins += g;
+    return [id, g];
+  }).sort((a, c) => c[1] - a[1]);
+  db.save();
+  L(guild.id).boss = b; // pour l'affichage final
+  await refreshBoss(guild, `💀 **VAINCU !** Coup final de <@${killerId}> (+${money(BOSS.LAST_HIT)})`);
+  L(guild.id).boss = null;
+  ch?.send({
+    embeds: [embed(`💀 **${b.name} est vaincu !**\n\n${gains.map(([id, g]) => `<@${id}> +${money(g)}`).join('\n')}`, cfg.COLOR_GOLD).setTitle('🏆 Butin partagé')],
+    allowedMentions: { users: [] },
+  }).catch(() => {});
+}
+// /attaquer
+async function attack(i) {
+  const b = L(i.guild.id).boss;
+  if (!b) return i.reply({ embeds: [embed('Aucun boss en ce moment. Restez à l\'affût, il peut apparaître à tout moment 👀', 0x95a5a6)], flags: MessageFlags.Ephemeral });
+  const wait = (b.last[i.user.id] || 0) + BOSS.COOLDOWN_S * 1000 - Date.now();
+  if (wait > 0) return i.reply({ content: `⏳ Reprends ton souffle encore ${Math.ceil(wait / 1000)} s.`, flags: MessageFlags.Ephemeral });
+  b.last[i.user.id] = Date.now();
+  const crit = Math.random() < 0.1;
+  const inVoice = !!i.member.voice?.channelId;
+  let dmg = rand(60, 220) * (crit ? 3 : 1);
+  if (inVoice) dmg = Math.round(dmg * 1.25); // bonus si tu es en vocal
+  dmg = Math.min(dmg, b.hp);
+  b.hp -= dmg;
+  b.dmg[i.user.id] = (b.dmg[i.user.id] || 0) + dmg;
+  await i.reply({ content: `${crit ? '💥 **CRITIQUE !** ' : '⚔️ '}Tu infliges **${fmt(dmg)}** dégâts${inVoice ? ' (bonus vocal +25 %)' : ''} • Total : ${fmt(b.dmg[i.user.id])}`, flags: MessageFlags.Ephemeral });
+  if (b.hp <= 0) return endBoss(i.guild, i.user.id);
+  if (!b.refreshing) { b.refreshing = true; setTimeout(() => { b.refreshing = false; refreshBoss(i.guild); }, 3000); }
+}
+
+// ---------- 🧠 Question éclair ----------
+const CULTURE = [
+  ['Quelle est la capitale de l\'Australie ?', ['canberra']],
+  ['Combien de joueurs dans une équipe de foot sur le terrain ?', ['11', 'onze']],
+  ['Quel est le plus grand océan du monde ?', ['pacifique', 'ocean pacifique']],
+  ['En quelle année est sorti Fortnite Battle Royale ?', ['2017']],
+  ['Combien de côtés a un hexagone ?', ['6', 'six']],
+  ['Quel est le symbole chimique de l\'or ?', ['au']],
+  ['Qui a peint la Joconde ?', ['leonard de vinci', 'de vinci', 'vinci', 'leonard']],
+  ['Quelle planète est surnommée la planète rouge ?', ['mars']],
+  ['Combien de minutes dans une journée ?', ['1440']],
+  ['Quel pays a gagné la Coupe du monde de foot 2018 ?', ['france', 'la france']],
+  ['Combien de pattes a une araignée ?', ['8', 'huit']],
+  ['Quel est le plus long fleuve de France ?', ['loire', 'la loire']],
+  ['Dans Minecraft, quel minerai permet de fabriquer une table d\'enchantement (avec obsidienne et livre) ?', ['diamant', 'diamants']],
+  ['Combien de cases sur un échiquier ?', ['64']],
+  ['Quelle est la racine carrée de 144 ?', ['12', 'douze']],
+  ['Quel animal est le plus rapide sur terre ?', ['guepard', 'le guepard']],
+  ['Quelle est la monnaie du Japon ?', ['yen', 'le yen']],
+  ['Quel est le nom du plombier moustachu de Nintendo ?', ['mario']],
+];
+const norm = (s) => s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9 ]/g, '').trim();
+function makeQuestion() {
+  if (Math.random() < 0.5) {
+    const a = rand(12, 49), b = rand(3, 19), c = rand(10, Math.min(199, a * b - 1)); // résultat toujours positif
+    const op = pick(['+', '-']);
+    return { q: `Combien font **${a} × ${b} ${op} ${c}** ?`, answers: [String(op === '+' ? a * b + c : a * b - c)] };
+  }
+  const [q, answers] = pick(CULTURE);
+  return { q, answers };
+}
+async function startQuestion(guild, prize = pick([1000, 1500, 2000, 3000, 5000])) {
+  if (L(guild.id).question) return null;
+  const ch = eventChannel(guild);
+  if (!ch) return null;
+  const { q, answers } = makeQuestion();
+  const msg = await ch.send({ embeds: [embed(`${q}\n\nPremier qui répond juste dans ce salon gagne ${money(prize)} ! ⏰ ${QUESTION_MINUTES} min`, 0x3498db).setTitle('🧠 Question éclair')] }).catch(() => null);
+  if (!msg) return null;
+  const qu = { channelId: ch.id, answers: answers.map(norm), prize, q };
+  L(guild.id).question = qu;
+  setTimeout(() => {
+    if (L(guild.id).question !== qu) return;
+    L(guild.id).question = null;
+    ch.send({ embeds: [embed(`⏰ Temps écoulé ! La réponse était **${answers[0]}**.`, 0x95a5a6)] }).catch(() => {});
+  }, QUESTION_MINUTES * 60_000);
+  return qu;
+}
+// Appelé pour chaque message : true si c'était la bonne réponse
+async function onMessage(message) {
+  const qu = L(message.guild.id).question;
+  if (!qu || message.channel.id !== qu.channelId) return false;
+  if (!qu.answers.includes(norm(message.content))) return false;
+  L(message.guild.id).question = null;
+  db.user(message.guild.id, message.author.id).coins += qu.prize;
+  db.save();
+  await message.react('✅').catch(() => {});
+  await message.reply({ embeds: [embed(`🧠 Bien joué ${message.author}, tu gagnes ${money(qu.prize)} !`, cfg.COLOR_OK)], allowedMentions: { users: [] } }).catch(() => {});
+  return true;
+}
+
+// ---------- Boutons ----------
+const buttons = {
+  async ev(i, [what]) {
+    if (what !== 'drop') return;
+    const d = L(i.guild.id).drop;
+    if (!d || d.messageId !== i.message.id || d.taken) {
+      return i.reply({ content: '😬 Trop tard, quelqu\'un l\'a déjà pris !', flags: MessageFlags.Ephemeral });
+    }
+    d.taken = true;
+    db.user(i.guild.id, i.user.id).coins += d.amount;
+    db.save();
+    await i.update({
+      embeds: [embed(`💰 ${i.user} a attrapé le coffre de ${money(d.amount)} ! ⚡`, cfg.COLOR_OK).setTitle('🎁 Drop de pièces')],
+      components: [],
+      allowedMentions: { users: [] },
+    }).catch(() => {});
+  },
+};
+
+// ---------- Planning du jour ----------
+function planDay(g, date) {
+  const evs = [];
+  for (const [type, n] of Object.entries(PLAN)) for (let k = 0; k < n; k++) evs.push({ type, at: rand(HOURS[0] * 60, HOURS[1] * 60 - 1), done: false });
+  g.events = { date, list: evs.sort((a, b) => a.at - b.at) };
+  db.save();
+}
+const RUN = { drop: startDrop, pluie: startRain, boss: startBoss, question: startQuestion };
+async function tick(client) {
+  const now = parisNow();
+  for (const guild of client.guilds.cache.values()) {
+    const g = db.guild(guild.id);
+    if (g.events?.date !== now.date) planDay(g, now.date);
+    for (const ev of g.events.list) {
+      if (ev.done || ev.at > now.min) continue;
+      ev.done = true;
+      db.save();
+      if (now.min - ev.at > 30) continue; // raté (bot éteint) : on ne rattrape pas
+      await RUN[ev.type](guild).catch((e) => console.warn(`[potes] événement ${ev.type} :`, e.message));
+    }
+    const b = L(guild.id).boss;
+    if (b && Date.now() > b.until) await endBoss(guild, null);
+  }
+}
+function start(client) {
+  setInterval(() => tick(client).catch((e) => console.error('[potes] événements', e)), 30_000);
+}
+
+module.exports = { start, tick, onMessage, attack, startDrop, startRain, startBoss, startQuestion, buttons, _live: live, norm };

@@ -17,9 +17,10 @@ module.exports = [
           { name: '🆙 Niveaux', value: '`/rang` `/classement` (aussi « de la semaine » : top 3 récompensé le dimanche 20h) `/wrapped` — XP en vocal (même seul, pas en AFK) et en écrivant. Le bot rejoint le vocal le plus rempli pour savoir qui parle 👂 (il n\'enregistre rien)' },
           { name: '🎮 Jeux', value: '`/lfg` cherche des joueurs • `/equipes` équipes avec ceux du vocal • `/quoijouer`' },
           { name: '🪙 Économie & casino', value: '`/daily` `/travail` `/solde` `/donner` `/vol` • `/machine` `/pileouface` `/blackjack` `/duel`\n🎰 `/loterie` jackpot énorme, tirage le dimanche 20h • 🛒 `/boutique` rôle perso, boost XP ×2' },
+          { name: '💸 Gagner gros', value: '`/coffre` 1 chance sur 50 de ×50 • `/gratter` jusqu\'à 20 000 • `/roue` gratuite chaque jour • `/pari` contre un pote • `/braquage` en équipe • `/bourse` actions de tes potes • `/investir` sur 7 jours\n⚡ Événements surprise chaque jour : 💰 drops, 🌧️ pluie de pièces en vocal, 👹 boss (`/attaquer`), 🧠 questions éclair' },
           { name: '😂 Fun', value: '`/tupreferes` `/8ball` `/pfc` `/de` `/choix` `/note` `/ship` `/blague` `/sondage`' },
           { name: '🛠️ Utile', value: '`/anniv` `/rappel` `/serveur` `/avatar`' },
-          { name: '🛡️ Admin', value: '`/config` `/installer` `/annonce` `/ajuster` `/clear` `/timeout` `/dire` `/donnerpieces`' }
+          { name: '🛡️ Admin', value: '`/config` `/evenement` `/installer` `/annonce` `/ajuster` `/clear` `/timeout` `/dire` `/donnerpieces`' }
         );
       i.reply({ embeds: [e], flags: MessageFlags.Ephemeral });
     },

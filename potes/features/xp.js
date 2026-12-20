@@ -18,6 +18,11 @@ async function addXp(member, amount, fallbackChannel) {
   const before = levelInfo(u.xp).level;
   u.xp += amount;
   u.wXp = (u.wXp || 0) + amount; // compteur de la semaine
+  // XP par jour sur 7 jours (sert au prix des actions en /bourse)
+  const day = new Date().toISOString().slice(0, 10);
+  u.days ??= {};
+  u.days[day] = (u.days[day] || 0) + amount;
+  for (const d of Object.keys(u.days)) if (Date.now() - Date.parse(d) > 7 * 86_400_000) delete u.days[d];
   const after = levelInfo(u.xp).level;
   u.level = after;
   db.save();

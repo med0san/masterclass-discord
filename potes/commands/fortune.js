@@ -1,0 +1,381 @@
+// 💸 Jeux pour gagner gros : coffre, grattage, roue, paris, braquage, bourse, investissement, boss
+const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, PermissionFlagsBits } = require('discord.js');
+const cfg = require('../config');
+const db = require('../db');
+const { embed, ok, err, money, fmt, rand, isAdmin, cooldownLeft } = require('../utils');
+const events = require('../features/events');
+
+const MIN = 60_000, DAY = 86_400_000;
+const id6 = () => Math.random().toString(36).slice(2, 8);
+const broke = (i, need, have) => i.reply({ embeds: [err(`Il te faut ${money(need)}, tu as ${money(have)}.`)], flags: MessageFlags.Ephemeral });
+const weighted = (table) => { let r = Math.random() * table.reduce((s, t) => s + t[0], 0); for (const t of table) { r -= t[0]; if (r < 0) return t; } return table[table.length - 1]; };
+const parisDay = () => new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris' }).format(new Date());
+
+// ---------- 🧰 Coffre mystère ----------
+const CHEST = { PRICE: 500, CD: 10 * MIN };
+const CHEST_TABLE = [ // [poids, min, max, texte]
+  [65, 25, 150, '🪨 Quelques cailloux et des pièces'],
+  [25, 150, 450, '📦 Un petit butin'],
+  [8, 500, 1200, '💰 Un beau magot !'],
+  [2, CHEST.PRICE * 50, CHEST.PRICE * 50, '💎💎💎 **LE JACKPOT ×50 !!!**'],
+];
+
+// ---------- 🎟️ Grattage ----------
+const SCRATCH = { PRICE: 200, CD: 3 * MIN };
+const SYMBOLS = [ // [symbole, gain si 3 identiques, probabilité de gagner avec]
+  ['💎', 20000, 0.003], ['7️⃣', 5000, 0.012], ['🍒', 1000, 0.05], ['🍋', 400, 0.12], ['⭐', 200, 0.15],
+];
+const scratches = new Map();
+function makeGrid() {
+  let r = Math.random(), win = null;
+  for (const s of SYMBOLS) { r -= s[2]; if (r < 0) { win = s; break; } }
+  const grid = [];
+  if (win) grid.push(win[0], win[0], win[0]);
+  const fillers = SYMBOLS.map((s) => s[0]).concat(['🍀', '🔔']);
+  const count = {};
+  for (const g of grid) count[g] = (count[g] || 0) + 1;
+  while (grid.length < 9) {
+    const s = fillers[rand(0, fillers.length - 1)];
+    if ((count[s] || 0) >= 2 && s !== win?.[0]) continue; // pas d'autre triple que le gagnant
+    if (s === win?.[0]) continue;
+    count[s] = (count[s] || 0) + 1;
+    grid.push(s);
+  }
+  for (let k = grid.length - 1; k > 0; k--) { const j = rand(0, k); [grid[k], grid[j]] = [grid[j], grid[k]]; }
+  return { grid, prize: win ? win[1] : 0, sym: win?.[0] };
+}
+function scratchRows(id, s) {
+  const rows = [];
+  for (let r = 0; r < 3; r++) {
+    rows.push(new ActionRowBuilder().addComponents(...[0, 1, 2].map((c) => {
+      const k = r * 3 + c, shown = s.revealed[k];
+      return new ButtonBuilder().setCustomId(`grat:${id}:${k}`).setLabel(shown ? s.grid[k] : '❔').setStyle(shown ? (s.grid[k] === s.sym ? ButtonStyle.Success : ButtonStyle.Secondary) : ButtonStyle.Primary).setDisabled(shown || s.done);
+    })));
+  }
+  rows.push(new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`grat:${id}:all`).setLabel('Tout gratter').setEmoji('🪙').setStyle(ButtonStyle.Danger).setDisabled(s.done)));
+  return rows;
+}
+const scratchEmbed = (s, user) => embed(
+  s.done
+    ? (s.prize ? `🎉 ${user} trouve 3 × ${s.sym} et gagne ${money(s.prize)} !` : `😶 Pas de ligne gagnante pour ${user}… retente ta chance !`)
+    : `Gratte les cases ! 3 symboles identiques = gagné.\n💎 ${money(20000)} • 7️⃣ ${money(5000)} • 🍒 ${money(1000)} • 🍋 ${money(400)} • ⭐ ${money(200)}`,
+  s.done && s.prize ? cfg.COLOR_OK : cfg.COLOR
+).setTitle('🎟️ Ticket à gratter');
+
+// ---------- 🎡 Roue ----------
+const WHEEL = [[1, 10000, '🌟 **MÉGA !!!**'], [5, 2000, '🔥 Gros lot'], [20, 500, '😎 Pas mal'], [40, 200, '🙂 Correct'], [34, 50, '😅 Petit lot']];
+
+// ---------- 🤝 Paris ----------
+// g.bets[id] = { a, b, mise, sujet, accepted, votes: { userId: winnerId | 'cancel' }, channelId }
+function betRow(id, bet, guild) {
+  const na = guild.members.cache.get(bet.a)?.displayName || 'Joueur 1';
+  const nb = guild.members.cache.get(bet.b)?.displayName || 'Joueur 2';
+  if (!bet.accepted) return [new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`pari:accept:${id}`).setLabel('J\'accepte').setEmoji('🤝').setStyle(ButtonStyle.Success),
+    new ButtonBuilder().setCustomId(`pari:refuse:${id}`).setLabel('Non merci').setStyle(ButtonStyle.Secondary))];
+  return [new ActionRowBuilder().addComponents(
+    new ButtonBuilder().setCustomId(`pari:win:${id}:a`).setLabel(`${na} a gagné`.slice(0, 80)).setEmoji('🏆').setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId(`pari:win:${id}:b`).setLabel(`${nb} a gagné`.slice(0, 80)).setEmoji('🏆').setStyle(ButtonStyle.Primary),
+    new ButtonBuilder().setCustomId(`pari:win:${id}:cancel`).setLabel('Annuler').setEmoji('❌').setStyle(ButtonStyle.Secondary))];
+}
+const betText = (bet) => `<@${bet.a}> parie ${money(bet.mise)} contre <@${bet.b}> :\n> ${bet.sujet}\n\n` +
+  (bet.accepted ? `💰 Cagnotte : ${money(bet.mise * 2)}\nLes deux cliquent sur le gagnant (ou un admin tranche). Les deux cliquent « Annuler » pour rembourser.` : `<@${bet.b}>, tu relèves le défi ?`);
+
+// ---------- 🏦 Braquage ----------
+const HEIST = { MIN_P: 3, MAX_P: 5, WAIT: 2 * MIN, BASE: 0.2, PER: 0.08, MULT: 3 };
+const heists = new Map();
+const heistChance = (n) => Math.min(0.95, HEIST.BASE + HEIST.PER * n);
+const heistRow = (id, done) => [new ActionRowBuilder().addComponents(
+  new ButtonBuilder().setCustomId(`braq:join:${id}`).setLabel('Je suis de la partie').setEmoji('🔫').setStyle(ButtonStyle.Danger).setDisabled(done),
+  new ButtonBuilder().setCustomId(`braq:go:${id}`).setLabel('Lancer le braquage').setEmoji('🚨').setStyle(ButtonStyle.Success).setDisabled(done))];
+const heistText = (h) => `🏦 <@${h.boss}> monte un braquage ! Mise : ${money(h.mise)} chacun.\n` +
+  `👥 Équipe (${h.crew.length}/${HEIST.MAX_P}) : ${h.crew.map((u) => `<@${u}>`).join(' ')}\n` +
+  `🎯 Chance de réussite : **${Math.round(heistChance(h.crew.length) * 100)} %** (plus on est, mieux c'est)\n` +
+  `💰 Si ça passe : chacun repart avec ${money(h.mise * HEIST.MULT)}. Sinon tout le monde perd sa mise.\n` +
+  `Il faut au moins ${HEIST.MIN_P} braqueurs. Départ automatique <t:${Math.floor(h.until / 1000)}:R>.`;
+async function runHeist(guild, id) {
+  const h = heists.get(id);
+  if (!h || h.done) return;
+  h.done = true;
+  heists.delete(id);
+  clearTimeout(h.timer);
+  const ch = guild.channels.cache.get(h.channelId);
+  const msg = ch && (await ch.messages.fetch(h.messageId).catch(() => null));
+  // Ceux qui n'ont plus assez de pièces au départ sont virés de l'équipe
+  const crew = h.crew.filter((u) => db.user(guild.id, u).coins >= h.mise);
+  if (crew.length < HEIST.MIN_P) {
+    await msg?.edit({ embeds: [embed(`🚫 Braquage annulé : il faut au moins ${HEIST.MIN_P} braqueurs avec ${money(h.mise)} (${crew.length} seulement). Personne n'a rien payé.`, 0x95a5a6).setTitle('🏦 Braquage')], components: [] }).catch(() => {});
+    return;
+  }
+  const chance = heistChance(crew.length);
+  const win = Math.random() < chance;
+  for (const u of crew) {
+    const usr = db.user(guild.id, u);
+    usr.coins -= h.mise;
+    if (win) usr.coins += h.mise * HEIST.MULT;
+  }
+  db.save();
+  const text = win
+    ? `💰💰💰 **BRAQUAGE RÉUSSI !** (${Math.round(chance * 100)} % de chances)\n${crew.map((u) => `<@${u}>`).join(' ')} repartent chacun avec ${money(h.mise * HEIST.MULT)} !`
+    : `🚨 **LA POLICE ÉTAIT LÀ !** (${Math.round(chance * 100)} % de chances)\n${crew.map((u) => `<@${u}>`).join(' ')} perdent chacun ${money(h.mise)}.`;
+  await msg?.edit({ embeds: [embed(text, win ? cfg.COLOR_OK : cfg.COLOR_ERR).setTitle('🏦 Braquage')], components: [], allowedMentions: { users: [] } }).catch(() => {});
+}
+
+// ---------- 📈 Bourse des potes ----------
+const STOCK = { FEE: 0.05, MAX: 1000 };
+const stockPrice = (u) => 50 + Math.floor(Object.values(u.days || {}).reduce((s, x) => s + x, 0) / 20);
+
+// ---------- 📊 Investissement ----------
+const INVEST = { DAYS: 7, MIN: 100, MAX: 100000 };
+const INVEST_TABLE = [[30, 0.5, '📉 Krach…'], [35, 1, '😐 Ni gagné ni perdu'], [25, 1.5, '📈 Belle affaire'], [8, 2, '🚀 Gros coup'], [2, 3, '💎 Le coup du siècle']];
+
+module.exports = [
+  {
+    data: new SlashCommandBuilder().setName('coffre').setDescription(`🧰 Coffre mystère à ${CHEST.PRICE} pièces : 1 chance sur 50 de gagner ×50 !`),
+    execute(i) {
+      const u = db.user(i.guild.id, i.user.id);
+      const left = cooldownLeft(u.lastChest || 0, CHEST.CD);
+      if (left) return i.reply({ embeds: [err(`Prochain coffre dans ${left}.`)], flags: MessageFlags.Ephemeral });
+      if (u.coins < CHEST.PRICE) return broke(i, CHEST.PRICE, u.coins);
+      u.lastChest = Date.now();
+      const [, a, b, label] = weighted(CHEST_TABLE);
+      const gain = rand(a, b);
+      u.coins += gain - CHEST.PRICE;
+      db.save();
+      i.reply({ embeds: [embed(`${label}\n\nTu ouvres le coffre… **+${fmt(gain)}** ${cfg.CURRENCY}\nSolde : ${money(u.coins)}`, gain >= CHEST.PRICE * 50 ? cfg.COLOR_GOLD : gain > CHEST.PRICE ? cfg.COLOR_OK : cfg.COLOR).setTitle('🧰 Coffre mystère')] });
+    },
+  },
+  {
+    data: new SlashCommandBuilder().setName('gratter').setDescription(`🎟️ Ticket à gratter à ${SCRATCH.PRICE} pièces (jusqu'à 20 000 à gagner)`),
+    async execute(i) {
+      const u = db.user(i.guild.id, i.user.id);
+      const left = cooldownLeft(u.lastScratch || 0, SCRATCH.CD);
+      if (left) return i.reply({ embeds: [err(`Prochain ticket dans ${left}.`)], flags: MessageFlags.Ephemeral });
+      if (u.coins < SCRATCH.PRICE) return broke(i, SCRATCH.PRICE, u.coins);
+      u.lastScratch = Date.now();
+      const s = { ...makeGrid(), revealed: Array(9).fill(false), user: i.user.id, done: false };
+      u.coins += s.prize - SCRATCH.PRICE; // payé tout de suite (rien n'est perdu si le bot redémarre)
+      db.save();
+      const id = id6();
+      scratches.set(id, s);
+      setTimeout(() => scratches.delete(id), 30 * MIN);
+      await i.reply({ embeds: [scratchEmbed(s, i.user)], components: scratchRows(id, s) });
+    },
+  },
+  {
+    data: new SlashCommandBuilder().setName('roue').setDescription('🎡 Roue de la fortune gratuite, une fois par jour (méga lot : 10 000 pièces)'),
+    execute(i) {
+      const u = db.user(i.guild.id, i.user.id);
+      const today = parisDay();
+      if (u.lastWheel === today) return i.reply({ embeds: [err('Tu as déjà tourné la roue aujourd\'hui. Reviens demain 🎡')], flags: MessageFlags.Ephemeral });
+      u.lastWheel = today;
+      const [, gain, label] = weighted(WHEEL);
+      u.coins += gain;
+      db.save();
+      i.reply({ embeds: [embed(`🎡 La roue tourne… tourne… et s'arrête sur…\n\n${label} **+${fmt(gain)}** ${cfg.CURRENCY}\nSolde : ${money(u.coins)}`, gain >= 2000 ? cfg.COLOR_GOLD : cfg.COLOR).setTitle('🎡 Roue de la fortune')] });
+    },
+  },
+  {
+    data: new SlashCommandBuilder().setName('pari').setDescription('🤝 Parie des pièces contre un pote sur n\'importe quoi')
+      .addUserOption((o) => o.setName('contre').setDescription('Ton adversaire').setRequired(true))
+      .addIntegerOption((o) => o.setName('mise').setDescription('Combien chacun met').setRequired(true).setMinValue(10))
+      .addStringOption((o) => o.setName('sujet').setDescription('Sur quoi ? ex. « Riri perd sa ranked »').setRequired(true).setMaxLength(200)),
+    async execute(i) {
+      const target = i.options.getMember('contre');
+      const mise = i.options.getInteger('mise');
+      if (!target || target.user.bot || target.id === i.user.id) return i.reply({ embeds: [err('Choisis un vrai pote (pas toi, pas un bot).')], flags: MessageFlags.Ephemeral });
+      const u = db.user(i.guild.id, i.user.id);
+      if (u.coins < mise) return broke(i, mise, u.coins);
+      const g = db.guild(i.guild.id);
+      g.bets ??= {};
+      const id = id6();
+      g.bets[id] = { a: i.user.id, b: target.id, mise, sujet: i.options.getString('sujet'), accepted: false, votes: {}, at: Date.now() };
+      db.save();
+      await i.reply({ content: `${target}`, embeds: [embed(betText(g.bets[id])).setTitle('🤝 Pari')], components: betRow(id, g.bets[id], i.guild), allowedMentions: { users: [target.id] } });
+    },
+  },
+  {
+    data: new SlashCommandBuilder().setName('braquage').setDescription('🏦 Braquage en équipe (3 à 5) : réussi = mise ×3 pour tous, raté = tout le monde perd')
+      .addIntegerOption((o) => o.setName('mise').setDescription('Mise de chaque braqueur').setRequired(true).setMinValue(50)),
+    async execute(i) {
+      const mise = i.options.getInteger('mise');
+      const u = db.user(i.guild.id, i.user.id);
+      if (u.coins < mise) return broke(i, mise, u.coins);
+      const id = id6();
+      const h = { boss: i.user.id, mise, crew: [i.user.id], until: Date.now() + HEIST.WAIT, channelId: i.channel.id, done: false };
+      heists.set(id, h);
+      await i.reply({ embeds: [embed(heistText(h), 0x2c3e50).setTitle('🏦 Braquage')], components: heistRow(id), allowedMentions: { users: [] } });
+      h.messageId = (await i.fetchReply()).id;
+      h.timer = setTimeout(() => runHeist(i.guild, id).catch(() => {}), HEIST.WAIT);
+    },
+  },
+  {
+    data: new SlashCommandBuilder().setName('bourse').setDescription('📈 La bourse des potes : achète l\'action d\'un pote, revends quand il est actif')
+      .addSubcommand((s) => s.setName('voir').setDescription('Les cours des actions'))
+      .addSubcommand((s) => s.setName('acheter').setDescription('Acheter des actions d\'un pote')
+        .addUserOption((o) => o.setName('membre').setDescription('Le pote').setRequired(true))
+        .addIntegerOption((o) => o.setName('nombre').setDescription('Combien d\'actions').setRequired(true).setMinValue(1).setMaxValue(STOCK.MAX)))
+      .addSubcommand((s) => s.setName('vendre').setDescription(`Vendre des actions (frais ${STOCK.FEE * 100} %)`)
+        .addUserOption((o) => o.setName('membre').setDescription('Le pote').setRequired(true))
+        .addIntegerOption((o) => o.setName('nombre').setDescription('Combien d\'actions').setRequired(true).setMinValue(1)))
+      .addSubcommand((s) => s.setName('portefeuille').setDescription('Tes actions et tes gains')),
+    execute(i) {
+      const sub = i.options.getSubcommand();
+      const gid = i.guild.id;
+      const me = db.user(gid, i.user.id);
+      me.shares ??= {};
+      if (sub === 'voir') {
+        const list = Object.entries(db.guild(gid).users).filter(([, u]) => u.xp > 0).map(([id, u]) => [id, stockPrice(u)]).sort((a, b) => b[1] - a[1]).slice(0, 15);
+        return i.reply({ embeds: [embed(
+          `Le prix d'une action = 50 + l'XP du pote sur 7 jours ÷ 20. Plus il est actif, plus ça monte 📈\n\n` +
+            (list.map(([id, p], k) => `${k + 1}. <@${id}> — ${money(p)}`).join('\n') || '*personne*'),
+          cfg.COLOR
+        ).setTitle('📈 Bourse des potes')], allowedMentions: { users: [] } });
+      }
+      if (sub === 'portefeuille') {
+        const lines = Object.entries(me.shares).filter(([, s]) => s.n > 0).map(([id, s]) => {
+          const p = stockPrice(db.user(gid, id));
+          const val = p * s.n, pl = val - s.cost;
+          return `<@${id}> : ${s.n} action(s) × ${fmt(p)} = ${money(val)} (${pl >= 0 ? '📈 +' : '📉 '}${fmt(pl)})`;
+        });
+        return i.reply({ embeds: [embed(lines.join('\n') || 'Tu n\'as aucune action. `/bourse acheter`', cfg.COLOR).setTitle('💼 Ton portefeuille')], flags: MessageFlags.Ephemeral, allowedMentions: { users: [] } });
+      }
+      const target = i.options.getUser('membre');
+      const n = i.options.getInteger('nombre');
+      if (target.bot || target.id === i.user.id) return i.reply({ embeds: [err('Tu ne peux pas acheter tes propres actions (ni celles d\'un bot) 😏')], flags: MessageFlags.Ephemeral });
+      const price = stockPrice(db.user(gid, target.id));
+      const s = (me.shares[target.id] ??= { n: 0, cost: 0 });
+      if (sub === 'acheter') {
+        if (s.n + n > STOCK.MAX) return i.reply({ embeds: [err(`Maximum ${STOCK.MAX} actions par pote.`)], flags: MessageFlags.Ephemeral });
+        if (me.coins < price * n) return broke(i, price * n, me.coins);
+        me.coins -= price * n;
+        s.n += n;
+        s.cost += price * n;
+        db.save();
+        return i.reply({ embeds: [ok(`📈 Tu achètes **${n}** action(s) de ${target} à ${money(price)} → ${money(price * n)}`)], allowedMentions: { users: [] } });
+      }
+      if (s.n < n) return i.reply({ embeds: [err(`Tu n'as que ${s.n} action(s) de ${target}.`)], flags: MessageFlags.Ephemeral });
+      const gross = price * n, net = Math.floor(gross * (1 - STOCK.FEE));
+      const costPart = Math.round((s.cost * n) / s.n);
+      s.cost -= costPart;
+      s.n -= n;
+      me.coins += net;
+      db.save();
+      const pl = net - costPart;
+      i.reply({ embeds: [ok(`💸 Tu vends **${n}** action(s) de ${target} à ${money(price)} → ${money(net)} après frais (${pl >= 0 ? '📈 +' : '📉 '}${fmt(pl)})`)], allowedMentions: { users: [] } });
+    },
+  },
+  {
+    data: new SlashCommandBuilder().setName('investir').setDescription(`📊 Bloque des pièces ${INVEST.DAYS} jours : tu récupères entre ×0,5 et ×3`)
+      .addSubcommand((s) => s.setName('placer').setDescription('Placer des pièces')
+        .addIntegerOption((o) => o.setName('montant').setDescription('Combien').setRequired(true).setMinValue(INVEST.MIN).setMaxValue(INVEST.MAX)))
+      .addSubcommand((s) => s.setName('recuperer').setDescription('Récupérer ton placement (après 7 jours)')),
+    execute(i) {
+      const u = db.user(i.guild.id, i.user.id);
+      if (i.options.getSubcommand() === 'placer') {
+        if (u.invest) return i.reply({ embeds: [err(`Tu as déjà ${money(u.invest.amount)} placés, disponibles <t:${Math.floor(u.invest.until / 1000)}:R>.`)], flags: MessageFlags.Ephemeral });
+        const amount = i.options.getInteger('montant');
+        if (u.coins < amount) return broke(i, amount, u.coins);
+        u.coins -= amount;
+        u.invest = { amount, until: Date.now() + INVEST.DAYS * DAY };
+        db.save();
+        return i.reply({ embeds: [ok(`📊 ${money(amount)} placés ! Récupère-les <t:${Math.floor(u.invest.until / 1000)}:R> avec \`/investir recuperer\`.\nRésultat possible : ×0,5 (30 %), ×1 (35 %), ×1,5 (25 %), ×2 (8 %), ×3 (2 %).`)] });
+      }
+      if (!u.invest) return i.reply({ embeds: [err('Tu n\'as rien placé. `/investir placer`')], flags: MessageFlags.Ephemeral });
+      if (Date.now() < u.invest.until) return i.reply({ embeds: [err(`Encore un peu de patience : disponible <t:${Math.floor(u.invest.until / 1000)}:R>.`)], flags: MessageFlags.Ephemeral });
+      const [, mult, label] = weighted(INVEST_TABLE);
+      const back = Math.floor(u.invest.amount * mult);
+      const placed = u.invest.amount;
+      u.coins += back;
+      u.invest = null;
+      db.save();
+      i.reply({ embeds: [embed(`${label} **×${String(mult).replace('.', ',')}**\nTu avais placé ${money(placed)}, tu récupères ${money(back)} !\nSolde : ${money(u.coins)}`, mult > 1 ? cfg.COLOR_GOLD : mult < 1 ? cfg.COLOR_ERR : cfg.COLOR).setTitle('📊 Investissement')] });
+    },
+  },
+  {
+    data: new SlashCommandBuilder().setName('attaquer').setDescription('⚔️ Tape le boss du serveur (quand il y en a un)'),
+    execute: (i) => events.attack(i),
+  },
+  {
+    data: new SlashCommandBuilder().setName('evenement').setDescription('⚡ (Admin) Lancer un événement tout de suite')
+      .addStringOption((o) => o.setName('type').setDescription('Lequel').setRequired(true).addChoices(
+        { name: '💰 Drop de pièces', value: 'drop' }, { name: '🌧️ Pluie en vocal', value: 'pluie' },
+        { name: '👹 Boss', value: 'boss' }, { name: '🧠 Question éclair', value: 'question' }))
+      .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+    async execute(i) {
+      if (!isAdmin(i.member)) return i.reply({ embeds: [err('Réservé aux admins.')], flags: MessageFlags.Ephemeral });
+      const type = i.options.getString('type');
+      const run = { drop: events.startDrop, pluie: events.startRain, boss: events.startBoss, question: events.startQuestion }[type];
+      await i.deferReply({ flags: MessageFlags.Ephemeral });
+      const res = await run(i.guild);
+      i.editReply({ embeds: [res ? ok('Lancé ! 🚀') : err(type === 'pluie' ? 'Personne en vocal.' : 'Impossible (déjà en cours, ou aucun salon trouvé : `/config salon`).')] });
+    },
+  },
+];
+
+module.exports.buttons = {
+  ...events.buttons,
+  async grat(i, [id, k]) {
+    const s = scratches.get(id);
+    if (!s) return i.reply({ content: 'Ce ticket a expiré.', flags: MessageFlags.Ephemeral });
+    if (i.user.id !== s.user) return i.reply({ content: 'Ce n\'est pas ton ticket 😉', flags: MessageFlags.Ephemeral });
+    if (k === 'all') s.revealed.fill(true); else s.revealed[+k] = true;
+    if (s.revealed.every(Boolean)) { s.done = true; scratches.delete(id); }
+    await i.update({ embeds: [scratchEmbed(s, i.user)], components: scratchRows(id, s), allowedMentions: { users: [] } });
+  },
+  async pari(i, [action, id, who]) {
+    const g = db.guild(i.guild.id);
+    const bet = g.bets?.[id];
+    if (!bet) return i.reply({ content: 'Ce pari n\'existe plus.', flags: MessageFlags.Ephemeral });
+    const done = async (text, color) => { delete g.bets[id]; db.save(); await i.update({ embeds: [embed(text, color).setTitle('🤝 Pari')], components: [], allowedMentions: { users: [] } }); };
+    if (action === 'refuse') {
+      if (i.user.id !== bet.b && i.user.id !== bet.a) return i.reply({ content: 'Ce pari ne te concerne pas.', flags: MessageFlags.Ephemeral });
+      return done(`❌ Pari refusé ou retiré : « ${bet.sujet} »`, 0x95a5a6);
+    }
+    if (action === 'accept') {
+      if (i.user.id !== bet.b) return i.reply({ content: 'Seul l\'adversaire peut accepter.', flags: MessageFlags.Ephemeral });
+      const ua = db.user(i.guild.id, bet.a), ub = db.user(i.guild.id, bet.b);
+      if (ub.coins < bet.mise) return broke(i, bet.mise, ub.coins);
+      if (ua.coins < bet.mise) return i.reply({ content: `<@${bet.a}> n'a plus assez de pièces.`, flags: MessageFlags.Ephemeral });
+      ua.coins -= bet.mise; ub.coins -= bet.mise; // les mises sont bloquées
+      bet.accepted = true;
+      db.save();
+      return i.update({ content: '', embeds: [embed(betText(bet)).setTitle('🤝 Pari en cours')], components: betRow(id, bet, i.guild), allowedMentions: { users: [] } });
+    }
+    // Vote du gagnant
+    const admin = isAdmin(i.member);
+    if (i.user.id !== bet.a && i.user.id !== bet.b && !admin) return i.reply({ content: 'Seuls les deux parieurs (ou un admin) votent.', flags: MessageFlags.Ephemeral });
+    const choice = who === 'cancel' ? 'cancel' : who === 'a' ? bet.a : bet.b;
+    bet.votes[i.user.id] = choice;
+    const agreed = bet.votes[bet.a] && bet.votes[bet.a] === bet.votes[bet.b];
+    const adminCall = admin && i.user.id !== bet.a && i.user.id !== bet.b;
+    if (agreed || adminCall) {
+      if (choice === 'cancel') {
+        db.user(i.guild.id, bet.a).coins += bet.mise; db.user(i.guild.id, bet.b).coins += bet.mise;
+        return done(`↩️ Pari annulé, chacun récupère ${money(bet.mise)}.\n> ${bet.sujet}`, 0x95a5a6);
+      }
+      db.user(i.guild.id, choice).coins += bet.mise * 2;
+      return done(`🏆 <@${choice}> gagne le pari et empoche ${money(bet.mise * 2)} !\n> ${bet.sujet}${adminCall ? `\n*(tranché par ${i.member.displayName})*` : ''}`, cfg.COLOR_GOLD);
+    }
+    db.save();
+    i.reply({ content: `🗳️ Vote enregistré. ${bet.votes[bet.a] && bet.votes[bet.b] ? 'Vous n\'êtes pas d\'accord : un admin peut trancher.' : 'On attend l\'autre parieur.'}`, flags: MessageFlags.Ephemeral });
+  },
+  async braq(i, [action, id]) {
+    const h = heists.get(id);
+    if (!h || h.done) return i.reply({ content: 'Ce braquage est terminé.', flags: MessageFlags.Ephemeral });
+    if (action === 'join') {
+      if (h.crew.includes(i.user.id)) return i.reply({ content: 'Tu es déjà dans l\'équipe 🔫', flags: MessageFlags.Ephemeral });
+      if (h.crew.length >= HEIST.MAX_P) return i.reply({ content: 'L\'équipe est complète.', flags: MessageFlags.Ephemeral });
+      const u = db.user(i.guild.id, i.user.id);
+      if (u.coins < h.mise) return broke(i, h.mise, u.coins);
+      h.crew.push(i.user.id);
+      await i.update({ embeds: [embed(heistText(h), 0x2c3e50).setTitle('🏦 Braquage')], components: heistRow(id), allowedMentions: { users: [] } });
+      if (h.crew.length >= HEIST.MAX_P) runHeist(i.guild, id).catch(() => {});
+      return;
+    }
+    if (i.user.id !== h.boss) return i.reply({ content: 'Seul le chef du braquage lance l\'opération.', flags: MessageFlags.Ephemeral });
+    if (h.crew.length < HEIST.MIN_P) return i.reply({ content: `Il faut au moins ${HEIST.MIN_P} braqueurs.`, flags: MessageFlags.Ephemeral });
+    await i.deferUpdate();
+    runHeist(i.guild, id).catch(() => {});
+  },
+};

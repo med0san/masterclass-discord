@@ -159,14 +159,14 @@ function investStatus(u) {
 // ---------- 🚀 La fusée ----------
 // Le multiplicateur monte (×1,00 → ×2 → ×10…) et la fusée explose à un moment au hasard.
 // Encaisse avant l'explosion ! Option auto : encaisse tout seul à la valeur choisie.
-// Le jeu le plus généreux du bot : 95 % de chances que la fusée dépasse ×2.
-// Au-delà, plus tu attends, plus c'est risqué : elle atteint ×4 une fois sur 2 environ, ×10 une fois sur 5…
-const ROCKET = { RATE: 0.08, WIN2: 0.95, MAX: 100, TICK: 1500 };
+// Le jeu le plus généreux du bot : 95 % de chances que la fusée dépasse ×7.
+// Au-delà, plus tu attends, plus c'est risqué : ×14 une fois sur 2 environ, ×35 une fois sur 5…
+const ROCKET = { RATE: 0.08, SAFE: 7, WIN: 0.95, MAX: 100, TICK: 1500 };
 function rocketCrash() {
   const u = Math.random();
-  if (u >= ROCKET.WIN2) return Math.floor(100 * (1 + Math.random())) / 100; // 5 % : explose avant ×2
-  const v = u / ROCKET.WIN2;
-  return Math.min(ROCKET.MAX, Math.max(2, Math.floor((100 * 2) / (1 - v)) / 100)); // P(≥ x) = 95 % × 2/x
+  if (u >= ROCKET.WIN) return Math.floor(100 * (1 + Math.random() * (ROCKET.SAFE - 1))) / 100; // 5 % : explose avant ×7
+  const v = u / ROCKET.WIN;
+  return Math.min(ROCKET.MAX, Math.max(ROCKET.SAFE, Math.floor((100 * ROCKET.SAFE) / (1 - v)) / 100)); // P(≥ x) = 95 % × 7/x
 }
 const rocketStore = (gid) => { const g = db.guild(gid); g.rockets ??= {}; for (const [k, r] of Object.entries(g.rockets)) if (r.done && Date.now() - r.start > 3600_000) delete g.rockets[k]; return g.rockets; };
 const multAt = (r, now) => Math.floor(100 * Math.exp((ROCKET.RATE * (now - r.start)) / 1000)) / 100;
@@ -220,7 +220,7 @@ function rocketLoop(guild, r) {
 
 module.exports = [
   {
-    data: new SlashCommandBuilder().setName('fusee').setDescription('🚀 La fusée : 95 % de chances de dépasser ×2… encaisse avant qu\'elle explose !')
+    data: new SlashCommandBuilder().setName('fusee').setDescription('🚀 La fusée : 95 % de chances de dépasser ×7… encaisse avant qu\'elle explose !')
       .addIntegerOption((o) => o.setName('mise').setDescription('Ta mise').setRequired(true).setMinValue(10))
       .addNumberOption((o) => o.setName('auto').setDescription('Encaisser tout seul à ce multiplicateur (ex. 2 = ×2)').setMinValue(1.01).setMaxValue(ROCKET.MAX)),
     async execute(i) {

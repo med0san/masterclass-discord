@@ -87,12 +87,14 @@ module.exports = [
           { name: '✨ Niveau / XP', value: 'xp' },
           { name: '🪙 Les plus riches', value: 'coins' },
           { name: '🎙️ Temps en vocal', value: 'voiceMinutes' },
-          { name: '💬 Messages', value: 'messages' }
+          { name: '💬 Messages', value: 'messages' },
+          { name: '📅 XP de la semaine', value: 'wXp' },
+          { name: '📅 Vocal de la semaine', value: 'wVoice' }
         )
       ),
     async execute(interaction) {
       const type = interaction.options.getString('type') || 'xp';
-      const labels = { xp: '✨ Niveaux', coins: '🪙 Les plus riches', voiceMinutes: '🎙️ Accros au vocal', messages: '💬 Les plus bavards' };
+      const labels = { xp: '✨ Niveaux', coins: '🪙 Les plus riches', voiceMinutes: '🎙️ Accros au vocal', messages: '💬 Les plus bavards', wXp: '📅 XP de la semaine', wVoice: '📅 Vocal de la semaine' };
       const medals = ['🥇', '🥈', '🥉'];
       const top = Object.entries(db.guild(interaction.guild.id).users)
         .filter(([, u]) => u[type] > 0)
@@ -100,10 +102,12 @@ module.exports = [
         .slice(0, 10);
       if (!top.length) return interaction.reply({ embeds: [embed('Personne au classement pour l\'instant. Parlez un peu ! 😄')] });
       const lines = top.map(([id, u], i) => {
-        const val = type === 'xp' ? `niv. **${levelInfo(u.xp).level}** (${fmt(u.xp)} XP)` : type === 'coins' ? money(u.coins) : type === 'voiceMinutes' ? `**${Math.floor(u.voiceMinutes / 60)} h ${u.voiceMinutes % 60}**` : `**${fmt(u.messages)}** msg`;
+        const val = type === 'xp' ? `niv. **${levelInfo(u.xp).level}** (${fmt(u.xp)} XP)` : type === 'coins' ? money(u.coins) : type === 'voiceMinutes' || type === 'wVoice' ? `**${Math.floor(u[type] / 60)} h ${u[type] % 60}**` : type === 'wXp' ? `**${fmt(u.wXp)}** XP` : `**${fmt(u.messages)}** msg`;
         return `${medals[i] || `\`#${i + 1}\``} <@${id}> — ${val}`;
       });
-      interaction.reply({ embeds: [embed(lines.join('\n'), cfg.COLOR_GOLD).setTitle(`🏆 Classement — ${labels[type]}`)], allowedMentions: { users: [] } });
+      const e = embed(lines.join('\n'), cfg.COLOR_GOLD).setTitle(`🏆 Classement — ${labels[type]}`);
+      if (type === 'wXp' || type === 'wVoice') e.setFooter({ text: 'Remis à zéro le dimanche à 20h • top 3 = 1 500 / 800 / 400 pièces' });
+      interaction.reply({ embeds: [e], allowedMentions: { users: [] } });
     },
   },
 ];

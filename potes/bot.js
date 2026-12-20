@@ -8,6 +8,7 @@ const afk = require('./features/afk');
 const backup = require('./features/backup');
 const recover = require('./features/recover');
 const listen = require('./features/listen');
+const weekly = require('./features/weekly');
 const welcome = require('./features/welcome');
 const timers = require('./features/timers');
 const cleanupSetup = require('./features/cleanup');
@@ -16,7 +17,7 @@ const db = require('./db');
 
 const commands = new Map();
 const buttons = {};
-for (const file of ['voc', 'setup', 'levels', 'economy', 'fun', 'gaming', 'utility']) {
+for (const file of ['voc', 'setup', 'config', 'levels', 'economy', 'extras', 'fun', 'gaming', 'utility']) {
   const mod = require(`./commands/${file}`);
   for (const c of mod) commands.set(c.data.name, c);
   Object.assign(buttons, mod.buttons || {});
@@ -80,6 +81,7 @@ function makeClient(privileged) {
     await tempvoice.cleanup(c);
     xp.startVoiceTicker(c);
     listen.start(c);
+    weekly.start(c);
     timers.start(c);
   });
 

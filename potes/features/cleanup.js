@@ -58,8 +58,8 @@ async function run(client) {
     if (hub) {
       if (hub.name !== 'Crée ton vocal') await hub.setName('Crée ton vocal').catch(() => {});
       if (voiceCat && hub.parentId !== voiceCat) { await hub.setParent(voiceCat, { lockPermissions: true }).catch(() => {}); log.push('🔊 Crée ton vocal rangé dans tes vocaux'); }
-      g.config.channels = { voiceHub: hub.id };
-    } else g.config.channels = {};
+      g.config.channels = { ...g.config.channels, voiceHub: hub.id };
+    }
     // les vocaux perso éventuels quittent aussi les catégories du bot
     for (const id of Object.keys(g.tempVoices)) {
       const c = guild.channels.cache.get(id);

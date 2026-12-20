@@ -14,8 +14,10 @@ const LEVEL_UP_LINES = [
 async function addXp(member, amount, fallbackChannel) {
   if (!member || member.user.bot) return;
   const u = db.user(member.guild.id, member.id);
+  if (u.boostUntil > Date.now()) amount *= 2; // boost XP acheté à la /boutique
   const before = levelInfo(u.xp).level;
   u.xp += amount;
+  u.wXp = (u.wXp || 0) + amount; // compteur de la semaine
   const after = levelInfo(u.xp).level;
   u.level = after;
   db.save();
@@ -38,7 +40,9 @@ async function addXp(member, amount, fallbackChannel) {
   }
 
   const line = LEVEL_UP_LINES[rand(0, LEVEL_UP_LINES.length - 1)].replace('{u}', `${member}`).replace('{l}', after);
-  const ch = channelByKey(member.guild, 'levels') || fallbackChannel;
+  // Salon des niveaux, sinon le général. Jamais le chat d'un vocal (ça s'y perd et ça spamme)
+  const fb = fallbackChannel && !fallbackChannel.isVoiceBased?.() ? fallbackChannel : null;
+  const ch = channelByKey(member.guild, 'levels') || channelByKey(member.guild, 'general') || fb;
   if (ch?.isTextBased()) {
     ch.send({ content: `${member}`, embeds: [embed(`${line}\n+${money(reward)} de bonus${roleTxt}`, cfg.COLOR_GOLD).setThumbnail(member.displayAvatarURL())] }).catch(() => {});
   }
@@ -73,7 +77,9 @@ async function voiceTick(client) {
         g.pairs[k] = (g.pairs[k] || 0) + 1;
       }
       for (const m of present.values()) {
-        db.user(guild.id, m.id).voiceMinutes++;
+        const u = db.user(guild.id, m.id);
+        u.voiceMinutes++;
+        u.wVoice = (u.wVoice || 0) + 1; // compteur de la semaine
         addXp(m, cfg.XP_PER_VOICE_MIN, ch);
       }
     }

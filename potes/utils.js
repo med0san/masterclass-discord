@@ -33,10 +33,24 @@ function isAdmin(member) {
   return member.id === cfg.OWNER_ID || member.permissions.has(PermissionFlagsBits.Administrator) || member.permissions.has(PermissionFlagsBits.ManageGuild);
 }
 
-// Retrouve un salon créé par /setup grâce à sa clé
+// Mots qui permettent de deviner un salon quand il n'a pas été choisi avec /config salon
+const GUESS = {
+  welcome: ['bienvenue', 'welcome'],
+  general: ['general', 'général', 'discussion'],
+  levels: ['niveau', 'level', 'rang'],
+  birthdays: ['anniv', 'birthday'],
+  counting: ['compteur', 'counting'],
+  announces: ['annonce'],
+};
+
+// Le salon choisi pour un usage (bienvenue, niveaux…), sinon on le devine d'après son nom
 function channelByKey(guild, key) {
   const id = db.guild(guild.id).config.channels?.[key];
-  return id ? guild.channels.cache.get(id) : null;
+  const set = id && guild.channels.cache.get(id);
+  if (set) return set;
+  const words = GUESS[key];
+  if (!words) return null;
+  return guild.channels.cache.find((c) => c.isTextBased?.() && !c.isVoiceBased?.() && !c.isThread?.() && words.some((w) => c.name.toLowerCase().includes(w))) || null;
 }
 
 function parseDuration(str) {

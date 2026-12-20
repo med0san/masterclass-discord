@@ -127,6 +127,66 @@ async function runHeist(guild, id) {
   await msg?.edit({ embeds: [embed(text, win ? cfg.COLOR_OK : cfg.COLOR_ERR).setTitle('🏦 Braquage')], components: [], allowedMentions: { users: [] } }).catch(() => {});
 }
 
+// ---------- 🥷 Vol en bande organisée ----------
+// Plus la bande est grosse, plus ça passe et plus on vole. La cible est prévenue et peut se défendre.
+const GANG = { MIN: 2, MAX: 6, WAIT: 2 * MIN, BASE: 0.5, PER: 0.12, CAP: 0.97, DEFENSE: 0.3, STEAL_BASE: 0.15, STEAL_PER: 0.1, STEAL_CAP: 0.75, MIN_TARGET: 500, TARGET_CD: 6 * 3600_000, MEMBER_CD: 3600_000, FINE: 0.1, FINE_MAX: 2000 };
+const gangStore = (gid) => { const g = db.guild(gid); g.gangs ??= {}; return g.gangs; };
+const gangChance = (n, defended) => Math.max(0.05, Math.min(GANG.CAP, GANG.BASE + GANG.PER * n) - (defended ? GANG.DEFENSE : 0));
+const gangSteal = (n) => Math.min(GANG.STEAL_CAP, GANG.STEAL_BASE + GANG.STEAL_PER * n);
+const gangRow = (id) => [new ActionRowBuilder().addComponents(
+  new ButtonBuilder().setCustomId(`gang:join:${id}`).setLabel('Rejoindre la bande').setEmoji('🥷').setStyle(ButtonStyle.Danger),
+  new ButtonBuilder().setCustomId(`gang:go:${id}`).setLabel('Passer à l\'attaque').setEmoji('🚨').setStyle(ButtonStyle.Primary),
+  new ButtonBuilder().setCustomId(`gang:def:${id}`).setLabel('Se défendre').setEmoji('🛡️').setStyle(ButtonStyle.Success))];
+function gangText(gid, h) {
+  const n = h.crew.length, v = db.user(gid, h.target);
+  return `🥷 <@${h.boss}> monte une **bande organisée** contre <@${h.target}> !\n\n` +
+    `👥 Bande (${n}/${GANG.MAX}) : ${h.crew.map((u) => `<@${u}>`).join(' ')}\n` +
+    `🎯 Chances : **${Math.round(gangChance(n, h.defended) * 100)} %**${h.defended ? ' 🛡️ (la cible se défend : −30 %)' : ''}\n` +
+    `💰 Butin : **${Math.round(gangSteal(n) * 100)} %** de son porte-monnaie (≈ ${money(Math.floor(v.coins * gangSteal(n)))}), partagé entre la bande\n` +
+    `🚓 Raté : chaque membre paie une amende à la cible\n\n` +
+    `<@${h.target}>, tu as jusqu'à <t:${Math.floor(h.until / 1000)}:R> pour cliquer sur 🛡️ !`;
+}
+async function runGang(guild, id) {
+  const store = gangStore(guild.id);
+  const h = store[id];
+  if (!h || h.done) return;
+  h.done = true;
+  delete store[id];
+  const ch = guild.channels.cache.get(h.channelId);
+  const msg = ch && h.messageId && (await ch.messages.fetch(h.messageId).catch(() => null));
+  const v = db.user(guild.id, h.target);
+  const n = h.crew.length;
+  if (n < GANG.MIN) {
+    db.save();
+    return msg?.edit({ embeds: [embed(`🚫 Bande dissoute : il faut au moins ${GANG.MIN} membres. <@${h.target}> l'a échappé belle.`, 0x95a5a6).setTitle('🥷 Vol en bande')], components: [], allowedMentions: { users: [] } }).catch(() => {});
+  }
+  const chance = gangChance(n, h.defended);
+  const now = Date.now();
+  v.lastGangTarget = now;
+  for (const m of h.crew) db.user(guild.id, m).lastGang = now;
+  let text, color;
+  if (Math.random() < chance) {
+    const loot = Math.floor(v.coins * gangSteal(n));
+    const part = Math.floor(loot / n);
+    v.coins -= part * n;
+    for (const m of h.crew) db.user(guild.id, m).coins += part;
+    text = `💰💰 **COUP RÉUSSI !** (${Math.round(chance * 100)} %)\nLa bande dépouille <@${h.target}> de ${money(part * n)} : ${money(part)} chacun pour ${h.crew.map((u) => `<@${u}>`).join(' ')} 😈`;
+    color = cfg.COLOR_OK;
+  } else {
+    let total = 0;
+    for (const m of h.crew) {
+      const u = db.user(guild.id, m);
+      const fine = Math.min(GANG.FINE_MAX, Math.floor(u.coins * GANG.FINE));
+      u.coins -= fine; total += fine;
+    }
+    v.coins += total;
+    text = `🚓 **LA BANDE SE FAIT SERRER !** (${Math.round(chance * 100)} %)${h.defended ? ' 🛡️' : ''}\n${h.crew.map((u) => `<@${u}>`).join(' ')} paient ${money(total)} d'amendes à <@${h.target}> 😂`;
+    color = cfg.COLOR_ERR;
+  }
+  db.save();
+  await msg?.edit({ embeds: [embed(text, color).setTitle('🥷 Vol en bande')], components: [], allowedMentions: { users: [] } }).catch(() => {});
+}
+
 // ---------- 📈 Bourse des potes ----------
 const STOCK = { FEE: 0.05, MAX: 1000 };
 const stockPrice = (u) => 50 + Math.floor(Object.values(u.days || {}).reduce((s, x) => s + x, 0) / 20);
@@ -318,6 +378,28 @@ module.exports = [
     },
   },
   {
+    data: new SlashCommandBuilder().setName('volbande').setDescription('🥷 Vol en bande organisée : plus vous êtes nombreux, plus ça passe et plus vous volez')
+      .addUserOption((o) => o.setName('cible').setDescription('La victime').setRequired(true)),
+    async execute(i) {
+      const t = i.options.getUser('cible');
+      if (t.bot || t.id === i.user.id) return i.reply({ embeds: [err('Choisis une vraie cible.')], flags: MessageFlags.Ephemeral });
+      const gid = i.guild.id, me = db.user(gid, i.user.id), v = db.user(gid, t.id);
+      const myCd = cooldownLeft(me.lastGang || 0, GANG.MEMBER_CD);
+      if (myCd) return i.reply({ embeds: [err(`Fais-toi oublier encore ${myCd} 🚓`)], flags: MessageFlags.Ephemeral });
+      const tCd = cooldownLeft(v.lastGangTarget || 0, GANG.TARGET_CD);
+      if (tCd) return i.reply({ embeds: [err(`${t} s'est déjà fait dépouiller récemment. Laisse-le respirer encore ${tCd}.`)], flags: MessageFlags.Ephemeral, allowedMentions: { users: [] } });
+      if (v.coins < GANG.MIN_TARGET) return i.reply({ embeds: [err(`${t} a moins de ${fmt(GANG.MIN_TARGET)} pièces sur lui, ça ne vaut pas le coup.`)], flags: MessageFlags.Ephemeral, allowedMentions: { users: [] } });
+      const store = gangStore(gid);
+      if (Object.values(store).some((h) => h.target === t.id)) return i.reply({ embeds: [err('Une bande est déjà sur lui !')], flags: MessageFlags.Ephemeral });
+      const id = id6();
+      const h = { boss: i.user.id, target: t.id, crew: [i.user.id], until: Date.now() + GANG.WAIT, channelId: i.channel.id, defended: false, done: false };
+      store[id] = h;
+      await i.reply({ content: `${t}`, embeds: [embed(gangText(gid, h), 0x2c3e50).setTitle('🥷 Vol en bande organisée')], components: gangRow(id), allowedMentions: { users: [t.id] } });
+      h.messageId = (await i.fetchReply()).id;
+      db.save();
+    },
+  },
+  {
     data: new SlashCommandBuilder().setName('bourse').setDescription('📈 La bourse des potes : achète l\'action d\'un pote, revends quand il est actif')
       .addSubcommand((s) => s.setName('voir').setDescription('Les cours des actions'))
       .addSubcommand((s) => s.setName('acheter').setDescription('Acheter des actions d\'un pote')
@@ -432,6 +514,7 @@ module.exports._rocketCrash = rocketCrash;
 module.exports.tick = async (client) => {
   for (const guild of client.guilds.cache.values()) {
     for (const [id, h] of Object.entries(heistStore(guild.id))) if (Date.now() >= h.until) await runHeist(guild, id).catch(() => {});
+    for (const [id, h] of Object.entries(gangStore(guild.id))) if (Date.now() >= h.until) await runGang(guild, id).catch(() => {});
     // Fusées en vol après un redémarrage du bot (leur animation s'est arrêtée)
     for (const r of Object.values(rocketStore(guild.id))) {
       if (r.done || r.looping) continue;
@@ -513,6 +596,34 @@ module.exports.buttons = {
     }
     db.save();
     i.reply({ content: `🗳️ Vote enregistré. ${bet.votes[bet.a] && bet.votes[bet.b] ? 'Vous n\'êtes pas d\'accord : un admin peut trancher.' : 'On attend l\'autre parieur.'}`, flags: MessageFlags.Ephemeral });
+  },
+  async gang(i, [action, id]) {
+    const gid = i.guild.id;
+    const h = gangStore(gid)[id];
+    if (!h || h.done) return i.reply({ content: 'Ce coup est terminé.', flags: MessageFlags.Ephemeral });
+    if (action === 'def') {
+      if (i.user.id !== h.target) return i.reply({ content: 'Seule la cible peut se défendre 🛡️', flags: MessageFlags.Ephemeral });
+      if (h.defended) return i.reply({ content: 'Tu te défends déjà !', flags: MessageFlags.Ephemeral });
+      h.defended = true;
+      db.save();
+      return i.update({ embeds: [embed(gangText(gid, h), 0x2c3e50).setTitle('🥷 Vol en bande organisée')], components: gangRow(id), allowedMentions: { users: [] } });
+    }
+    if (i.user.id === h.target) return i.reply({ content: 'Tu ne vas pas te voler toi-même 😅 Clique sur 🛡️ !', flags: MessageFlags.Ephemeral });
+    if (action === 'join') {
+      if (h.crew.includes(i.user.id)) return i.reply({ content: 'Tu es déjà dans la bande 🥷', flags: MessageFlags.Ephemeral });
+      if (h.crew.length >= GANG.MAX) return i.reply({ content: 'La bande est complète.', flags: MessageFlags.Ephemeral });
+      const cd = cooldownLeft(db.user(gid, i.user.id).lastGang || 0, GANG.MEMBER_CD);
+      if (cd) return i.reply({ content: `Fais-toi oublier encore ${cd} 🚓`, flags: MessageFlags.Ephemeral });
+      h.crew.push(i.user.id);
+      db.save();
+      await i.update({ embeds: [embed(gangText(gid, h), 0x2c3e50).setTitle('🥷 Vol en bande organisée')], components: gangRow(id), allowedMentions: { users: [] } });
+      if (h.crew.length >= GANG.MAX) runGang(i.guild, id).catch(() => {});
+      return;
+    }
+    if (i.user.id !== h.boss) return i.reply({ content: 'Seul le chef lance l\'attaque.', flags: MessageFlags.Ephemeral });
+    if (h.crew.length < GANG.MIN) return i.reply({ content: `Il faut au moins ${GANG.MIN} membres.`, flags: MessageFlags.Ephemeral });
+    await i.deferUpdate();
+    runGang(i.guild, id).catch(() => {});
   },
   async braq(i, [action, id]) {
     const h = heistStore(i.guild.id)[id];

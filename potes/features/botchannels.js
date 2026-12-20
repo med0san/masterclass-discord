@@ -11,7 +11,7 @@ const LIST = [
   ['levels', '🆙', 'niveaux', 'Les montées de niveau de tout le monde'],
   ['casino', '🎰', 'casino', '/coffre • /gratter • /roue • /fusee • /machine • /blackjack • /pileouface'],
   ['economy', '💰', 'economie', '/daily • /travail • /solde • /boutique • /loterie • /bourse • /investir • /alliance'],
-  ['heists', '🏦', 'braquages', '/braquage • /pari • /vol • /duel'],
+  ['heists', '🏦', 'braquages', '/braquage • /volbande • /pari • /vol • /duel'],
   ['gacha', '🎴', 'roll-anime', '/roll • /collection • /vendreperso • /echangeperso'],
   ['counting', '🔢', 'compteur', 'On compte 1, 2, 3… chacun son tour. Une erreur = retour à 0 !'],
   ['birthdays', '🎂', 'anniversaires', 'Les anniversaires du serveur • /anniv definir'],

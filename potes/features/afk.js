@@ -3,7 +3,8 @@
 //   2. Dans le vocal écouté par le bot (voir listen.js) : personne qui n'a pas parlé depuis
 //      AFK_SILENCE_MIN minutes, sans caméra ni partage d'écran et sans autre activité → AFK.
 //      Dès qu'elle reparle (ou écrit, ou touche à son micro…), elle compte de nouveau.
-//   3. Dans un vocal que le bot n'écoute pas : seule la sourdine compte.
+//   3. Dans un vocal que le bot n'écoute pas : à plusieurs, seule la sourdine compte ; seul, il faut
+//      avoir fait quelque chose (écrit, touché à son micro…) dans les AFK_SILENCE_MIN dernières minutes.
 const { MessageFlags } = require('discord.js');
 const cfg = require('../config');
 
@@ -43,9 +44,12 @@ function isAfk(member, now = Date.now()) {
   const v = member.voice;
   if (isDeaf(v)) return true;
   const listen = require('./listen'); // chargé ici pour éviter une boucle entre les deux fichiers
-  if (!listen.listening(member.guild.id, v.channelId)) return false;
   if (v.selfVideo || v.streaming) return false;
-  return now - get(member).lastActive >= cfg.AFK_SILENCE_MIN * MIN;
+  const silent = now - get(member).lastActive >= cfg.AFK_SILENCE_MIN * MIN;
+  if (listen.listening(member.guild.id, v.channelId)) return silent;
+  // Vocal non écouté : à plusieurs on fait confiance, seul il faut un signe de vie récent
+  const others = v.channel ? v.channel.members.filter((m) => !m.user.bot && m.id !== member.id && !isDeaf(m.voice)).size : 1;
+  return others === 0 && silent;
 }
 
 // Anciens boutons « Je suis là ! » encore affichés : on les fait simplement disparaître

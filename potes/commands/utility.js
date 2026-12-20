@@ -14,12 +14,12 @@ module.exports = [
         .addFields(
           { name: '🔊 Vocaux perso', value: 'Rejoins **Crée ton vocal** → ton vocal est créé et tu es le 👑 **chef**. Un panneau de boutons apparaît dans le chat du vocal.\n`/voc nom` `/voc limite` `/voc verrouiller` `/voc ouvrir` `/voc cacher` `/voc afficher` `/voc inviter` `/voc expulser` `/voc bannir` `/voc chef` `/voc recuperer` `/voc panneau` `/voc info`\nSi le chef part, la couronne passe automatiquement à quelqu\'un d\'autre.' },
           { name: '🫂 Vocal & potes', value: '`/potes` avec qui tu passes le plus de temps • `/duos` les duos inséparables • `/classement` (temps en vocal)' },
-          { name: '🆙 Niveaux', value: '`/rang` `/classement` — XP en vocal (à 2 minimum, pas en AFK) et en écrivant. Le bot rejoint le vocal le plus rempli pour savoir qui parle 👂 (il n\'enregistre rien)' },
+          { name: '🆙 Niveaux', value: '`/rang` `/classement` — XP en vocal (même seul, pas en AFK) et en écrivant. Le bot rejoint le vocal le plus rempli pour savoir qui parle 👂 (il n\'enregistre rien)' },
           { name: '🎮 Jeux', value: '`/lfg` cherche des joueurs • `/equipes` équipes avec ceux du vocal • `/quoijouer`' },
           { name: '🪙 Économie & casino', value: '`/daily` `/travail` `/solde` `/donner` `/vol` • `/machine` `/pileouface` `/blackjack` `/duel`' },
           { name: '😂 Fun', value: '`/tupreferes` `/8ball` `/pfc` `/de` `/choix` `/note` `/ship` `/blague` `/sondage`' },
           { name: '🛠️ Utile', value: '`/anniv` `/rappel` `/serveur` `/avatar`' },
-          { name: '🛡️ Admin', value: '`/installer` `/annonce` `/clear` `/timeout` `/dire` `/donnerpieces`' }
+          { name: '🛡️ Admin', value: '`/installer` `/annonce` `/ajuster` `/clear` `/timeout` `/dire` `/donnerpieces`' }
         );
       i.reply({ embeds: [e], flags: MessageFlags.Ephemeral });
     },

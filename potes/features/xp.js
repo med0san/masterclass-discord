@@ -52,7 +52,8 @@ async function onMessage(message) {
   await addXp(message.member, rand(cfg.XP_PER_MSG_MIN, cfg.XP_PER_MSG_MAX), message.channel);
 }
 
-// Toutes les minutes : XP aux gens en vocal qui ne sont pas AFK (voir afk.js), s'ils sont au moins 2 présents
+// Toutes les minutes : XP et temps aux gens en vocal qui ne sont pas AFK (voir afk.js), même seuls.
+// Le temps « ensemble » (/potes, /duos) ne compte qu'à partir de 2 présents.
 async function voiceTick(client) {
   const now = Date.now();
   for (const guild of client.guilds.cache.values()) {
@@ -61,9 +62,9 @@ async function voiceTick(client) {
       if (!ch.isVoiceBased() || ch.id === afkId) continue;
       const humans = ch.members.filter((m) => !m.user.bot);
       const present = humans.filter((m) => !afk.isAfk(m, now));
-      if (present.size < 2) continue;
+      if (!present.size) continue;
 
-      // Temps passé ensemble en vocal (pour /potes), seulement entre gens présents
+      // Temps passé ensemble en vocal (pour /potes), seulement entre gens présents (rien si seul)
       const g = db.guild(guild.id);
       g.pairs ??= {};
       const ids = [...present.keys()].sort();

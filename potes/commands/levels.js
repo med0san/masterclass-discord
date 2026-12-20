@@ -2,6 +2,8 @@ const { SlashCommandBuilder } = require('discord.js');
 const cfg = require('../config');
 const db = require('../db');
 const { levelInfo, bar, fmt, money, embed } = require('../utils');
+const afk = require('../features/afk');
+const listen = require('../features/listen');
 
 function rankOf(guildId, userId) {
   const users = Object.entries(db.guild(guildId).users).sort((a, b) => b[1].xp - a[1].xp);
@@ -27,7 +29,7 @@ module.exports = [
       if (!mine.length) return interaction.reply({ embeds: [embed(`${target} n'a encore passé de temps en vocal avec personne. Allez, en voc ! 🎙️`)], allowedMentions: { users: [] } });
       const medals = ['🥇', '🥈', '🥉'];
       const lines = mine.map((p, idx) => `${medals[idx] || `\`#${idx + 1}\``} <@${p.id}> — **${hm(p.min)}** ensemble`);
-      interaction.reply({ embeds: [embed(lines.join('\n'), 0xff6b9d).setTitle(`🫂 Les potes de vocal de ${target.displayName || target.username}`).setFooter({ text: 'Compté quand vous êtes au moins 2 dans le même vocal, sans les AFK' })], allowedMentions: { users: [] } });
+      interaction.reply({ embeds: [embed(lines.join('\n'), 0xff6b9d).setTitle(`🫂 Les potes de vocal de ${target.displayName || target.username}`).setFooter({ text: 'Compté quand vous êtes au moins 2 présents dans le même vocal (les AFK ne comptent pas)' })], allowedMentions: { users: [] } });
     },
   },
   {
@@ -65,6 +67,14 @@ module.exports = [
           { name: '🎙️ Temps en vocal', value: `${Math.floor(u.voiceMinutes / 60)} h ${u.voiceMinutes % 60} min`, inline: true },
           { name: '🎯 Prochain rôle', value: next ? `${next.name} (niv. ${next.level})` : 'Tous débloqués 👑', inline: true }
         );
+      const v = target.voice;
+      if (v?.channelId) {
+        const status = afk.isDeaf(v) ? '😴 En sourdine : pas compté'
+          : afk.isAfk(target) ? `😴 Compté AFK (pas parlé depuis ${cfg.AFK_SILENCE_MIN} min)`
+          : listen.listening(interaction.guild.id, v.channelId) ? '✅ Compté (le bot écoute ce vocal 👂)'
+          : '✅ Compté';
+        e.addFields({ name: `🔊 En ce moment dans ${v.channel}`, value: status });
+      }
       interaction.reply({ embeds: [e] });
     },
   },

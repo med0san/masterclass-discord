@@ -178,15 +178,17 @@ module.exports = [
       if (t.bot || t.id === interaction.user.id) return interaction.reply({ embeds: [err('Choisis une vraie cible.')], flags: MessageFlags.Ephemeral });
       const u = db.user(interaction.guild.id, interaction.user.id);
       const v = db.user(interaction.guild.id, t.id);
-      const left = cooldownLeft(u.lastSteal, 2 * 3_600_000);
+      const left = cooldownLeft(u.lastSteal || 0, 30 * 60_000); // la police surveille 30 min
       if (left) return interaction.reply({ embeds: [err(`La police te surveille encore, attends **${left}** 🚓`)], flags: MessageFlags.Ephemeral });
       if (v.coins < 100) return interaction.reply({ embeds: [err(`${t} est trop pauvre, aie pitié 😢`)], flags: MessageFlags.Ephemeral });
       if (u.coins < 50) return interaction.reply({ embeds: [err('Il te faut au moins 50 pièces pour payer l\'amende si tu te fais choper.')], flags: MessageFlags.Ephemeral });
       u.lastSteal = Date.now();
       if (Math.random() < 0.4) {
         const n = Math.floor(v.coins * rand(10, 25) / 100);
-        v.coins -= n; u.coins += n; db.save();
-        interaction.reply({ embeds: [embed(`🥷 Coup réussi ! ${interaction.user} a volé ${money(n)} à ${t} 😈`, cfg.COLOR_OK)] });
+        v.coins -= n; u.coins += n;
+        const prime = require('../features/collectif').claimBounty(interaction.guild.id, t.id, [interaction.user.id]);
+        db.save();
+        interaction.reply({ embeds: [embed(`🥷 Coup réussi ! ${interaction.user} a volé ${money(n)} à ${t} 😈${prime ? `\n🎯 Et empoche la prime sur sa tête : ${money(prime)} !` : ''}`, cfg.COLOR_OK)] });
       } else {
         const fine = Math.min(u.coins, rand(50, 150));
         u.coins -= fine; v.coins += fine; db.save();

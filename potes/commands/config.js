@@ -18,6 +18,7 @@ const USES = [
   { key: 'ranks', name: '🏆 Classements' },
   { key: 'fun', name: '😂 Fun' },
   { key: 'gaming', name: '🎮 Gaming' },
+  { key: 'ideas', name: '💡 Idées' },
   { key: 'heists', name: '🏦 Braquages et paris' },
   { key: 'gacha', name: '🎴 Roll anime' },
   { key: 'general', name: '💬 Salon général (secours)' },

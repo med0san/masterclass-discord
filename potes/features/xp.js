@@ -15,6 +15,7 @@ async function addXp(member, amount, fallbackChannel) {
   if (!member || member.user.bot) return;
   const u = db.user(member.guild.id, member.id);
   if (u.boostUntil > Date.now()) amount *= 2; // boost XP acheté à la /boutique
+  if ((db.guild(member.guild.id).config.doubleXpUntil || 0) > Date.now()) amount *= 2; // cagnotte du serveur remplie
   const before = levelInfo(u.xp).level;
   u.xp += amount;
   u.wXp = (u.wXp || 0) + amount; // compteur de la semaine

@@ -3,9 +3,17 @@
 const db = require('../db');
 
 const DAY = 86_400_000;
+// Paliers : plus vous restez alliés longtemps, plus la banque rapporte
+const TIERS = [
+  { days: 0, name: '🥉 Bronze', rate: 0.02, cap: 2000, bonus: 300 },
+  { days: 7, name: '🥈 Argent', rate: 0.025, cap: 3000, bonus: 500 },
+  { days: 30, name: '🥇 Or', rate: 0.03, cap: 4000, bonus: 800 },
+];
+const tierOf = (a) => { const d = (Date.now() - a.since) / DAY; return [...TIERS].reverse().find((t) => d >= t.days); };
+const nextTier = (a) => TIERS.find((t) => (Date.now() - a.since) / DAY < t.days) || null;
 const RULES = {
-  INTEREST: 0.02, // +2 % par jour sur la banque commune
-  INTEREST_MAX: 2000, // au plus 2 000 pièces d'intérêts par jour
+  INTEREST: 0.02, // (palier Bronze ; voir TIERS)
+  INTEREST_MAX: 2000,
   TRAITOR_DAYS: 3, // un traître ne peut pas refaire d'alliance pendant 3 jours
   BETRAY_WALLET_CHANCE: 0.7, // en trahissant, 70 % de chances de piquer aussi dans le porte-monnaie de l'allié
   BETRAY_WALLET: [20, 40], // … entre 20 et 40 % de ce qu'il a sur lui
@@ -30,7 +38,8 @@ function accrue(a) {
   let gained = 0;
   for (let d = 0; d < days; d++) {
     const total = a.shares[a.a] + a.shares[a.b];
-    const gain = Math.min(RULES.INTEREST_MAX, Math.floor(total * RULES.INTEREST));
+    const t = tierOf(a);
+    const gain = Math.min(t.cap, Math.floor(total * t.rate));
     if (!gain) break;
     // réparti selon ce que chacun a mis
     const partA = total ? Math.floor((gain * a.shares[a.a]) / total) : 0;
@@ -55,4 +64,4 @@ function remove(gid, a) {
 }
 const traitorUntil = (gid, userId) => db.user(gid, userId).traitorUntil || 0;
 
-module.exports = { RULES, store, of, partner, accrue, bank, create, remove, traitorUntil };
+module.exports = { RULES, TIERS, tierOf, nextTier, store, of, partner, accrue, bank, create, remove, traitorUntil };

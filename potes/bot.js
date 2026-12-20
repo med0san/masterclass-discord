@@ -19,7 +19,7 @@ const db = require('./db');
 
 const commands = new Map();
 const buttons = {};
-for (const file of ['voc', 'setup', 'config', 'levels', 'economy', 'extras', 'fortune', 'alliance', 'gacha', 'fun', 'gaming', 'utility']) {
+for (const file of ['voc', 'setup', 'config', 'levels', 'economy', 'extras', 'fortune', 'alliance', 'gacha', 'collectif', 'fun', 'gaming', 'utility']) {
   const mod = require(`./commands/${file}`);
   for (const c of mod) commands.set(c.data.name, c);
   Object.assign(buttons, mod.buttons || {});
@@ -29,14 +29,16 @@ buttons.afk = (i, args) => afk.handle(i, args);
 const CHANNEL_OF = {};
 for (const [key, names] of Object.entries({
   casino: ['coffre', 'gratter', 'roue', 'fusee', 'machine', 'blackjack', 'pileouface'],
-  economy: ['daily', 'travail', 'solde', 'donner', 'boutique'],
+  economy: ['daily', 'travail', 'solde', 'donner', 'boutique', 'cagnotte'],
   bank: ['alliance', 'investir'],
   lottery: ['loterie'],
   market: ['bourse'],
-  heists: ['braquage', 'volbande', 'pari', 'vol', 'duel'],
+  heists: ['braquage', 'volbande', 'pari', 'vol', 'duel', 'prime'],
   gacha: ['roll', 'collection', 'vendreperso', 'echangeperso'],
   ranks: ['rang', 'classement', 'potes', 'duos', 'wrapped'],
-  fun: ['8ball', 'de', 'choix', 'tupreferes', 'pfc', 'note', 'ship', 'blague'],
+  fun: ['8ball', 'de', 'choix', 'tupreferes', 'pfc', 'note', 'ship', 'blague', 'sondage'],
+  birthdays: ['anniv'],
+  ideas: ['idee'],
   gaming: ['lfg', 'equipes', 'quoijouer'],
   events: ['attaquer'],
 })) for (const n of names) CHANNEL_OF[n] = key;
@@ -125,10 +127,10 @@ function makeClient(privileged) {
     afk.markActive(interaction.member);
     try {
       if (interaction.isChatInputCommand()) {
-        // Chaque jeu dans son salon (si ce salon existe) ; les admins peuvent tout faire partout
+        // Chaque commande dans son salon (si ce salon existe), pour tout le monde
         const key = CHANNEL_OF[interaction.commandName];
         const home = key && channelByKey(interaction.guild, key);
-        if (home && interaction.channelId !== home.id && !isAdmin(interaction.member)) {
+        if (home && interaction.channelId !== home.id) {
           return interaction.reply({ embeds: [err(`Cette commande se fait dans ${home} 😉`)], flags: MessageFlags.Ephemeral });
         }
         const cmd = commands.get(interaction.commandName);

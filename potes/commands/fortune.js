@@ -129,7 +129,7 @@ async function runHeist(guild, id) {
 
 // ---------- 🥷 Vol en bande organisée ----------
 // Plus la bande est grosse, plus ça passe et plus on vole. La cible est prévenue et peut se défendre.
-const GANG = { MIN: 2, MAX: 6, WAIT: 2 * MIN, BASE: 0.5, PER: 0.12, CAP: 0.97, DEFENSE: 0.3, STEAL_BASE: 0.15, STEAL_PER: 0.1, STEAL_CAP: 0.75, MIN_TARGET: 500, TARGET_CD: 6 * 3600_000, MEMBER_CD: 3600_000, FINE: 0.1, FINE_MAX: 2000 };
+const GANG = { MIN: 2, MAX: 6, WAIT: 2 * MIN, BASE: 0.3, PER: 0.08, CAP: 0.75, DEFENSE: 0.25, STEAL_BASE: 0.05, STEAL_PER: 0.04, STEAL_CAP: 0.3, MIN_TARGET: 500, TARGET_CD: 6 * 3600_000, MEMBER_CD: 3600_000, FINE: 0.1, FINE_MAX: 2000 };
 const gangStore = (gid) => { const g = db.guild(gid); g.gangs ??= {}; return g.gangs; };
 const gangChance = (n, defended) => Math.max(0.05, Math.min(GANG.CAP, GANG.BASE + GANG.PER * n) - (defended ? GANG.DEFENSE : 0));
 const gangSteal = (n) => Math.min(GANG.STEAL_CAP, GANG.STEAL_BASE + GANG.STEAL_PER * n);
@@ -172,7 +172,8 @@ async function runGang(guild, id) {
     for (const m of h.crew) db.user(guild.id, m).coins += part;
     db.guild(guild.id).lastGangs ??= {};
     db.guild(guild.id).lastGangs[h.target] = { crew: [...h.crew], part, at: now };
-    text = `💰💰 **COUP RÉUSSI !** (${Math.round(chance * 100)} %)\nLa bande dépouille <@${h.target}> de ${money(part * n)} : ${money(part)} chacun pour ${h.crew.map((u) => `<@${u}>`).join(' ')} 😈`;
+    const prime = require('../features/collectif').claimBounty(guild.id, h.target, h.crew);
+    text = `💰💰 **COUP RÉUSSI !** (${Math.round(chance * 100)} %)\nLa bande dépouille <@${h.target}> de ${money(part * n)} : ${money(part)} chacun pour ${h.crew.map((u) => `<@${u}>`).join(' ')} 😈${prime ? `\n🎯 Et la prime sur sa tête (${money(prime)}) est partagée !` : ''}`;
     color = cfg.COLOR_OK;
   } else {
     let total = 0;

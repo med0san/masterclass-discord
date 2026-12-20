@@ -9,6 +9,11 @@ const USES = [
   { key: 'birthdays', name: '🎂 Anniversaires' },
   { key: 'counting', name: '🔢 Compteur' },
   { key: 'announces', name: '📢 Résultats de la semaine, loterie, Wrapped' },
+  { key: 'events', name: '⚡ Événements (drops, boss, questions)' },
+  { key: 'casino', name: '🎰 Casino' },
+  { key: 'economy', name: '💰 Économie' },
+  { key: 'heists', name: '🏦 Braquages et paris' },
+  { key: 'gacha', name: '🎴 Roll anime' },
   { key: 'general', name: '💬 Salon général (secours)' },
 ];
 

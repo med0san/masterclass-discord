@@ -17,7 +17,7 @@ const QUESTION_MINUTES = 3;
 // État en cours (drop, boss, question) gardé dans les données : il survit à un redémarrage du bot
 const L = (gid) => { const g = db.guild(gid); g.live ??= {}; return g.live; };
 const live = { get: (gid) => L(gid) };
-const eventChannel = (guild) => channelByKey(guild, 'general') || channelByKey(guild, 'announces') || guild.systemChannel;
+const eventChannel = (guild) => channelByKey(guild, 'events') || channelByKey(guild, 'general') || channelByKey(guild, 'announces') || guild.systemChannel;
 
 function parisNow() {
   const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date());

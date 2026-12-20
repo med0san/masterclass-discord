@@ -10,6 +10,7 @@ const recover = require('./features/recover');
 const listen = require('./features/listen');
 const weekly = require('./features/weekly');
 const events = require('./features/events');
+const botchannels = require('./features/botchannels');
 const welcome = require('./features/welcome');
 const timers = require('./features/timers');
 const cleanupSetup = require('./features/cleanup');
@@ -81,6 +82,7 @@ function makeClient(privileged) {
     setInterval(setStatus, 30_000);
     await cleanupSetup.run(c).catch((e) => console.error('[potes] nettoyage', e));
     await tempvoice.cleanup(c);
+    await botchannels.run(c).catch((e) => console.error('[potes] salons BOT', e));
     xp.startVoiceTicker(c);
     listen.start(c);
     weekly.start(c);

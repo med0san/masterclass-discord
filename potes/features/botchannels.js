@@ -1,0 +1,60 @@
+// 🤖 Crée (une seule fois par serveur) une catégorie « BOT » avec un salon par utilité,
+// et branche chaque fonction du bot sur son salon (modifiable ensuite avec /config salon).
+const { ChannelType } = require('discord.js');
+const db = require('../db');
+
+const CATEGORY = '🤖-BOT';
+const LIST = [
+  // [clé, emoji, nom, sujet du salon]
+  ['announces', '📢', 'annonces-bot', 'Résultats du dimanche 20h, tirage de la loterie, Wrapped de fin d\'année'],
+  ['events', '⚡', 'evenements', 'Drops de pièces, boss (/attaquer), questions éclair, pluies de pièces'],
+  ['levels', '🆙', 'niveaux', 'Les montées de niveau de tout le monde'],
+  ['casino', '🎰', 'casino', '/coffre • /gratter • /roue • /fusee • /machine • /blackjack • /pileouface'],
+  ['economy', '💰', 'economie', '/daily • /travail • /solde • /boutique • /loterie • /bourse • /investir • /alliance'],
+  ['heists', '🏦', 'braquages', '/braquage • /pari • /vol • /duel'],
+  ['gacha', '🎴', 'roll-anime', '/roll • /collection • /vendreperso • /echangeperso'],
+  ['counting', '🔢', 'compteur', 'On compte 1, 2, 3… chacun son tour. Une erreur = retour à 0 !'],
+  ['birthdays', '🎂', 'anniversaires', 'Les anniversaires du serveur • /anniv definir'],
+];
+
+// Le séparateur le plus utilisé dans les noms de salons du serveur (ex. « ｜・ »)
+function serverSep(guild) {
+  const seps = {};
+  for (const c of guild.channels.cache.values()) {
+    if (c.type !== ChannelType.GuildText) continue;
+    const m = c.name.match(/^(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Pictographic})*)/u);
+    if (!m) continue;
+    const rest = c.name.slice(m[1].length);
+    const sep = rest.slice(0, rest.length - rest.replace(/^[^\p{L}\p{N}]+/u, '').length);
+    if (sep) seps[sep] = (seps[sep] || 0) + 1;
+  }
+  return Object.entries(seps).sort((a, b) => b[1] - a[1])[0]?.[0] || '｜・';
+}
+
+async function run(client) {
+  for (const guild of client.guilds.cache.values()) {
+    const g = db.guild(guild.id);
+    if (g.config.botChannelsV1) continue;
+    g.config.channels ??= {};
+    const sep = serverSep(guild);
+    let cat = guild.channels.cache.find((c) => c.type === ChannelType.GuildCategory && c.name === CATEGORY);
+    if (!cat) cat = await guild.channels.create({ name: CATEGORY, type: ChannelType.GuildCategory, reason: 'Salons du bot' }).catch((e) => { console.warn('[potes] catégorie BOT :', e.message); return null; });
+    if (!cat) continue;
+    const made = [];
+    for (const [key, emoji, name, topic] of LIST) {
+      const existing = g.config.channels[key] && guild.channels.cache.get(g.config.channels[key]);
+      if (existing && existing.parentId === cat.id) continue;
+      const ch = await guild.channels.create({ name: `${emoji}${sep}${name}`, type: ChannelType.GuildText, parent: cat.id, topic, reason: 'Salons du bot' }).catch((e) => { console.warn(`[potes] salon ${name} :`, e.message); return null; });
+      if (!ch) continue;
+      g.config.channels[key] = ch.id;
+      made.push(ch);
+    }
+    g.config.botChannelsV1 = true;
+    db.save();
+    console.log(`🤖 [potes] ${guild.name} : catégorie BOT créée avec ${made.length} salons`);
+    // Petit mot d'accueil dans chaque salon pour expliquer à quoi il sert
+    for (const ch of made) ch.send({ content: `👋 Ce salon sert à : **${ch.topic}**` }).catch(() => {});
+  }
+}
+
+module.exports = { run, LIST, CATEGORY };

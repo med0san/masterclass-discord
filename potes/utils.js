@@ -41,6 +41,7 @@ const GUESS = {
   birthdays: ['anniv', 'birthday'],
   counting: ['compteur', 'counting'],
   announces: ['annonce'],
+  events: ['evenement', 'événement', 'event'],
 };
 
 // Le salon choisi pour un usage (bienvenue, niveaux…), sinon on le devine d'après son nom

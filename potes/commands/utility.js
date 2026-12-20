@@ -18,6 +18,7 @@ module.exports = [
           { name: '🎮 Jeux', value: '`/lfg` cherche des joueurs • `/equipes` équipes avec ceux du vocal • `/quoijouer`' },
           { name: '🪙 Économie & casino', value: '`/daily` `/travail` `/solde` `/donner` `/vol` • `/machine` `/pileouface` `/blackjack` `/duel`\n🎰 `/loterie` jackpot énorme, tirage le dimanche 20h • 🛒 `/boutique` rôle perso, boost XP ×2' },
           { name: '💸 Gagner gros', value: '`/coffre` 1 chance sur 50 de ×50 • `/gratter` jusqu\'à 20 000 • `/roue` gratuite chaque jour • `/pari` contre un pote • `/braquage` en équipe (dès 2) • `/alliance` à 2 avec banque commune… et trahison 🗡️ • `/bourse` actions de tes potes • `/investir` (plus tu attends, plus ça monte : jusqu\'à ×10) • 🚀 `/fusee` encaisse avant l\'explosion\n⚡ Événements surprise chaque jour : 💰 drops, 🌧️ pluie de pièces en vocal, 👹 boss (`/attaquer`), 🧠 questions éclair' },
+          { name: '🎴 Roll anime', value: '`/roll` tire un perso d\'anime (6 gratuits/heure) • 💖 claim-le avant les autres (1 claim / 2 h) • `/collection` • `/vendreperso` • `/echangeperso`' },
           { name: '😂 Fun', value: '`/tupreferes` `/8ball` `/pfc` `/de` `/choix` `/note` `/ship` `/blague` `/sondage`' },
           { name: '🛠️ Utile', value: '`/anniv` `/rappel` `/serveur` `/avatar`' },
           { name: '🛡️ Admin', value: '`/config` `/evenement` `/installer` `/annonce` `/ajuster` `/clear` `/timeout` `/dire` `/donnerpieces`' }

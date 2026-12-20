@@ -145,10 +145,18 @@ function card(c, series, ownerId, extra = '') {
 const claimRow = (msgKey, disabled) => [new ActionRowBuilder().addComponents(
   new ButtonBuilder().setCustomId(`gacha:claim:${msgKey}`).setLabel('Claim').setEmoji('💖').setStyle(ButtonStyle.Success).setDisabled(disabled))];
 
+const ownedBy = (gid, userId) => Object.entries(gstore(gid).owners).filter(([, u]) => u === userId).map(([id]) => byId(id)).filter(Boolean).sort((a, b) => a.rank - b.rank);
 function findOwned(gid, userId, query) {
-  const q = query.toLowerCase().trim();
-  const mine = Object.entries(gstore(gid).owners).filter(([, u]) => u === userId).map(([id]) => byId(id)).filter(Boolean);
-  return mine.find((c) => c.name.toLowerCase() === q) || mine.find((c) => c.name.toLowerCase().includes(q));
+  const q = String(query || '').toLowerCase().trim();
+  const mine = ownedBy(gid, userId);
+  return mine.find((c) => String(c.id).toLowerCase() === q) || mine.find((c) => c.name.toLowerCase() === q) || mine.find((c) => c.name.toLowerCase().includes(q));
+}
+// Menu déroulant : les persos d'un membre, filtrés par ce qui est tapé (25 max)
+async function suggest(i, userId) {
+  await loadPool().catch(() => null);
+  const typed = String(i.options.getFocused() || '').toLowerCase();
+  const list = ownedBy(i.guild.id, userId).filter((c) => c.name.toLowerCase().includes(typed)).slice(0, 25);
+  return i.respond(list.map((c) => ({ name: `${rarityOf(c.rank).emoji} ${c.name} (#${c.rank} • ${rarityOf(c.rank).value} pièces)`.slice(0, 100), value: String(c.id) })));
 }
 
 module.exports = [
@@ -202,7 +210,8 @@ module.exports = [
   },
   {
     data: new SlashCommandBuilder().setName('vendreperso').setDescription('💰 Vendre un de tes persos à sa valeur (il redevient libre)')
-      .addStringOption((o) => o.setName('perso').setDescription('Son nom').setRequired(true)),
+      .addStringOption((o) => o.setName('perso').setDescription('Choisis dans la liste').setRequired(true).setAutocomplete(true)),
+    autocomplete: (i) => suggest(i, i.user.id),
     async execute(i) {
       await loadPool().catch(() => null);
       const c = findOwned(i.guild.id, i.user.id, i.options.getString('perso'));
@@ -217,8 +226,15 @@ module.exports = [
   {
     data: new SlashCommandBuilder().setName('echangeperso').setDescription('🔄 Proposer un échange de persos à un pote')
       .addUserOption((o) => o.setName('membre').setDescription('Avec qui').setRequired(true))
-      .addStringOption((o) => o.setName('donne').setDescription('Le perso que tu donnes').setRequired(true))
-      .addStringOption((o) => o.setName('recois').setDescription('Le perso que tu veux en échange').setRequired(true)),
+      .addStringOption((o) => o.setName('donne').setDescription('Ton perso à donner (choisis dans la liste)').setRequired(true).setAutocomplete(true))
+      .addStringOption((o) => o.setName('recois').setDescription('Son perso que tu veux (choisis d\'abord le membre)').setRequired(true).setAutocomplete(true)),
+    autocomplete(i) {
+      const focused = i.options.getFocused(true);
+      if (focused.name === 'donne') return suggest(i, i.user.id);
+      const other = i.options.get('membre')?.value;
+      if (!other) return i.respond([{ name: '👆 Choisis d\'abord le membre', value: 'none' }]);
+      return suggest(i, other);
+    },
     async execute(i) {
       await loadPool().catch(() => null);
       const t = i.options.getUser('membre');

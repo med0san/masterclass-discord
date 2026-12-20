@@ -123,6 +123,13 @@ function makeClient(privileged) {
 
   c.on(Events.InteractionCreate, async (interaction) => {
     if (!backup.isLive()) return; // l'autre bot (en cours de remplacement) s'en occupe
+    // Menus déroulants des commandes (ex. choisir un perso)
+    if (interaction.isAutocomplete()) {
+      const cmd = commands.get(interaction.commandName);
+      if (cmd?.autocomplete) await Promise.resolve(cmd.autocomplete(interaction)).catch(() => interaction.respond([]).catch(() => {}));
+      else interaction.respond([]).catch(() => {});
+      return;
+    }
     if (!interaction.inGuild()) return interaction.isRepliable() && interaction.reply({ content: 'Utilise-moi sur le serveur 😉' }).catch(() => {});
     afk.markActive(interaction.member);
     try {

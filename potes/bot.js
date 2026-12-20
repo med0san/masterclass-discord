@@ -52,12 +52,13 @@ function makeClient(privileged) {
   c.once(Events.ClientReady, async () => {
     console.log(`✅ [potes] Connecté en tant que ${c.user.tag} sur ${c.guilds.cache.size} serveur(s)`);
     // D'abord : recharger les données sauvegardées dans Discord (le conteneur repart de zéro à chaque déploiement)
+    const hadBackup = {};
     for (const g of c.guilds.cache.values()) {
-      try {
-        const hadBackup = await backup.restore(g);
-        if (!hadBackup) await recover.run(g, c);
-      } catch (e) { console.error(`[potes] restauration ${g.name}`, e); }
+      try { hadBackup[g.id] = await backup.restore(g); } catch (e) { console.error(`[potes] restauration ${g.name}`, e); }
     }
+    // Pendant un redéploiement : on attend que l'ancien bot passe la main (jamais deux bots actifs)
+    await backup.waitLive(c);
+    for (const g of c.guilds.cache.values()) if (!hadBackup[g.id]) await recover.run(g, c).catch((e) => console.error('[potes] récupération', e));
     backup.start(c);
     backup.backupAll();
     const body = commandBody();
@@ -102,6 +103,7 @@ function makeClient(privileged) {
   });
 
   c.on(Events.InteractionCreate, async (interaction) => {
+    if (!backup.isLive()) return; // l'autre bot (en cours de remplacement) s'en occupe
     if (!interaction.inGuild()) return interaction.isRepliable() && interaction.reply({ content: 'Utilise-moi sur le serveur 😉' }).catch(() => {});
     afk.markActive(interaction.member);
     try {
@@ -121,7 +123,7 @@ function makeClient(privileged) {
   });
 
   c.on(Events.MessageCreate, async (message) => {
-    if (!message.guild || message.author.bot || !message.member) return;
+    if (!backup.isLive() || !message.guild || message.author.bot || !message.member) return;
     afk.markActive(message.member);
     try {
       if (await events.onMessage(message)) return;
@@ -130,11 +132,12 @@ function makeClient(privileged) {
     } catch (e) { console.error('[potes] message', e); }
   });
   c.on(Events.VoiceStateUpdate, (o, n) => {
+    if (!backup.isLive()) return;
     try { afk.onVoiceUpdate(o, n); listen.onVoiceUpdate(o, n); } catch (e) { console.error('[potes] afk', e); }
     tempvoice.onVoiceUpdate(o, n).catch((e) => console.error('[potes] voice', e));
   });
-  c.on(Events.GuildMemberAdd, (m) => welcome.onJoin(m).catch(() => {}));
-  c.on(Events.GuildMemberRemove, (m) => welcome.onLeave(m).catch(() => {}));
+  c.on(Events.GuildMemberAdd, (m) => backup.isLive() && welcome.onJoin(m).catch(() => {}));
+  c.on(Events.GuildMemberRemove, (m) => backup.isLive() && welcome.onLeave(m).catch(() => {}));
   return c;
 }
 

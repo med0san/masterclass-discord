@@ -159,7 +159,15 @@ function investStatus(u) {
 // ---------- 🚀 La fusée ----------
 // Le multiplicateur monte (×1,00 → ×2 → ×10…) et la fusée explose à un moment au hasard.
 // Encaisse avant l'explosion ! Option auto : encaisse tout seul à la valeur choisie.
-const ROCKET = { RATE: 0.08, EDGE: 0.01, MAX: 100, TICK: 1500 };
+// Le jeu le plus généreux du bot : 95 % de chances que la fusée dépasse ×2.
+// Au-delà, plus tu attends, plus c'est risqué : elle atteint ×4 une fois sur 2 environ, ×10 une fois sur 5…
+const ROCKET = { RATE: 0.08, WIN2: 0.95, MAX: 100, TICK: 1500 };
+function rocketCrash() {
+  const u = Math.random();
+  if (u >= ROCKET.WIN2) return Math.floor(100 * (1 + Math.random())) / 100; // 5 % : explose avant ×2
+  const v = u / ROCKET.WIN2;
+  return Math.min(ROCKET.MAX, Math.max(2, Math.floor((100 * 2) / (1 - v)) / 100)); // P(≥ x) = 95 % × 2/x
+}
 const rocketStore = (gid) => { const g = db.guild(gid); g.rockets ??= {}; for (const [k, r] of Object.entries(g.rockets)) if (r.done && Date.now() - r.start > 3600_000) delete g.rockets[k]; return g.rockets; };
 const multAt = (r, now) => Math.floor(100 * Math.exp((ROCKET.RATE * (now - r.start)) / 1000)) / 100;
 const timeOf = (r, m) => r.start + (Math.log(m) / ROCKET.RATE) * 1000;
@@ -212,7 +220,7 @@ function rocketLoop(guild, r) {
 
 module.exports = [
   {
-    data: new SlashCommandBuilder().setName('fusee').setDescription('🚀 La fusée : le gain monte… encaisse avant qu\'elle explose !')
+    data: new SlashCommandBuilder().setName('fusee').setDescription('🚀 La fusée : 95 % de chances de dépasser ×2… encaisse avant qu\'elle explose !')
       .addIntegerOption((o) => o.setName('mise').setDescription('Ta mise').setRequired(true).setMinValue(10))
       .addNumberOption((o) => o.setName('auto').setDescription('Encaisser tout seul à ce multiplicateur (ex. 2 = ×2)').setMinValue(1.01).setMaxValue(ROCKET.MAX)),
     async execute(i) {
@@ -222,7 +230,7 @@ module.exports = [
       const store = rocketStore(i.guild.id);
       if (Object.values(store).some((r) => r.user === i.user.id && !r.done)) return i.reply({ embeds: [err('Tu as déjà une fusée en vol 🚀')], flags: MessageFlags.Ephemeral });
       u.coins -= mise;
-      const crash = Math.min(ROCKET.MAX, Math.max(1, Math.floor((100 * (1 - ROCKET.EDGE)) / (1 - Math.random())) / 100));
+      const crash = rocketCrash();
       const auto = i.options.getNumber('auto');
       const r = { id: id6(), user: i.user.id, mise, start: Date.now() + 1500, crash, auto: auto ? Math.floor(auto * 100) / 100 : null, channelId: i.channel.id, done: false };
       store[r.id] = r;
@@ -423,6 +431,7 @@ module.exports = [
 ];
 
 // Toutes les 15 s : lance les braquages dont le temps d'attente est écoulé
+module.exports._rocketCrash = rocketCrash;
 module.exports.tick = async (client) => {
   for (const guild of client.guilds.cache.values()) {
     for (const [id, h] of Object.entries(heistStore(guild.id))) if (Date.now() >= h.until) await runHeist(guild, id).catch(() => {});

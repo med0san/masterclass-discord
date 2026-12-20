@@ -21,6 +21,49 @@ let current = null;
 const INSTANCE = Math.random().toString(36).slice(2, 10);
 const BOOT = Date.now();
 const ADOPT_WINDOW = 15 * 60_000;
+// Passation : au démarrage, le nouveau bot reste « en attente » (il ne répond à rien, ne compte rien)
+// tant que l'ancien tourne encore. L'ancien écrit une sauvegarde « finale » en s'arrêtant : le nouveau
+// la reprend et prend la main. Comme ça, jamais deux bots actifs en même temps.
+const OTHER_ALIVE_MS = 150_000; // une sauvegarde d'un autre bot de moins de 2 min 30 = il tourne encore
+const MAX_WAIT_MS = 6 * 60_000;
+let live = false;
+let final = false;
+const isLive = () => live;
+
+async function readLatest(guild) {
+  const ch = await findChannel(guild, false);
+  if (!ch) return null;
+  const latest = (await botMessages(ch, guild.members.me.id)).find((m) => m.content.startsWith(LATEST));
+  if (!latest) return null;
+  try { return await (await fetch(latest.attachments.first().url)).json(); } catch { return null; }
+}
+function adopt(guild, saved) {
+  if (!saved?.data?.users || (saved.savedAt || 0) <= (db.guild(guild.id).savedAt || 0)) return false;
+  db.replaceGuild(guild.id, { ...saved.data, savedAt: saved.savedAt });
+  db.save();
+  console.log(`💾 [potes] ${guild.name} : données de l'ancien bot reprises (${new Date(saved.savedAt).toISOString()})`);
+  return true;
+}
+// Attend que l'ancien bot ait fini, reprend ses dernières données, puis passe actif
+async function waitLive(c) {
+  const t0 = Date.now();
+  for (;;) {
+    let busy = false;
+    for (const guild of c.guilds.cache.values()) {
+      const saved = await readLatest(guild);
+      const other = saved && saved.instance && saved.instance !== INSTANCE;
+      if (other && !saved.final && Date.now() - (saved.savedAt || 0) < OTHER_ALIVE_MS) busy = true;
+      else if (other) adopt(guild, saved);
+    }
+    if (!busy || Date.now() - t0 > MAX_WAIT_MS) break;
+    console.log('⏳ [potes] l\'ancien bot tourne encore, on attend qu\'il passe la main…');
+    await new Promise((r) => setTimeout(r, 10_000));
+  }
+  // dernière reprise au cas où sa sauvegarde finale vient d'arriver
+  for (const guild of c.guilds.cache.values()) adopt(guild, await readLatest(guild));
+  live = true;
+  console.log(`▶️ [potes] bot actif (après ${Math.round((Date.now() - t0) / 1000)} s d'attente)`);
+}
 
 async function findChannel(guild, create) {
   let ch = guild.channels.cache.find((c) => c.type === ChannelType.GuildText && c.topic?.startsWith('potes:sauvegarde'));
@@ -67,6 +110,7 @@ async function restore(guild) {
 }
 
 async function backupGuild(guild) {
+  if (!live) return; // en attente de passation : on n'écrit rien
   const ch = await findChannel(guild, true);
   if (!ch) return;
   const msgs = await botMessages(ch, guild.members.me.id);
@@ -88,7 +132,7 @@ async function backupGuild(guild) {
   const g = db.guild(guild.id);
   const savedAt = Date.now();
   g.savedAt = savedAt;
-  const file = () => new AttachmentBuilder(Buffer.from(JSON.stringify({ guildId: guild.id, instance: INSTANCE, savedAt, data: g })), { name: `potes-${guild.id}.json` });
+  const file = () => new AttachmentBuilder(Buffer.from(JSON.stringify({ guildId: guild.id, instance: INSTANCE, boot: BOOT, final, savedAt, data: g })), { name: `potes-${guild.id}.json` });
   const content = `${LATEST} — <t:${Math.floor(savedAt / 1000)}:R>`;
   if (latest) await latest.edit({ content, files: [file()], attachments: [] });
   else await ch.send({ content, files: [file()] });
@@ -118,12 +162,15 @@ function start(c) {
   // À l'arrêt (redéploiement) : dernière sauvegarde avant de quitter
   if (!process.listenerCount('SIGTERM')) {
     process.once('SIGTERM', async () => {
-      console.log('💾 [potes] arrêt : dernière sauvegarde…');
-      await Promise.race([backupAll(), new Promise((r) => setTimeout(r, 8000))]);
+      console.log('💾 [potes] arrêt : dernière sauvegarde (passation au nouveau bot)…');
+      final = true;
+      const wasLive = live;
+      if (wasLive) await Promise.race([(current || Promise.resolve()).then(() => backupAll()), new Promise((r) => setTimeout(r, 8000))]);
+      live = false;
       db.saveNow();
       process.exit(0);
     });
   }
 }
 
-module.exports = { start, restore, backupAll };
+module.exports = { start, restore, backupAll, waitLive, isLive };

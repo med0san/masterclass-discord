@@ -1,5 +1,5 @@
 // 🎴 Roll anime : tire des persos d'anime (avec leur image), claim-les et monte ta collection.
-// Les persos viennent du top MyAnimeList (API Jikan, gratuite, sans clé). Chaque perso n'a qu'un
+// Les persos viennent du top AniList (secours : MyAnimeList via Jikan), APIs gratuites sans clé. Chaque perso n'a qu'un
 // seul propriétaire sur le serveur. Les persos mineurs sont écartés (âge < 18 ou collégien/lycéen).
 const { SlashCommandBuilder, ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags, EmbedBuilder } = require('discord.js');
 const fs = require('fs');
@@ -8,8 +8,6 @@ const cfg = require('../config');
 const db = require('../db');
 const { embed, ok, err, money, fmt, rand } = require('../utils');
 
-const API = 'https://api.jikan.moe/v4';
-const PAGES = 24; // 24 × 25 = les 600 persos les plus aimés de MyAnimeList
 const CACHE = path.join(process.env.DATA_DIR || path.join(__dirname, '..', '..', 'data'), 'anime-pool.json');
 const G = {
   FREE_ROLLS: 6, // rolls gratuits par heure
@@ -26,61 +24,104 @@ const RARITY = [
 const rarityOf = (rank) => RARITY.find((r) => rank <= r.max);
 
 // ---------- Les persos (récupérés une fois, gardés en cache) ----------
-let pool = null; // [{ id, name, image, fav, rank }]
-let loading = null;
+// Source principale : AniList (GraphQL). Secours : Jikan (MyAnimeList).
+// Le roll marche dès la 1re page téléchargée ; le reste arrive en arrière-plan.
+let pool = null; // [{ id, name, image, fav, rank, series }]
+let filling = null; // téléchargement en cours
+let firstPage = null; // promesse : au moins une page prête
 const MINOR = /\b(middle school|junior high|elementary school|grade school|high school|first[- ]year student|second[- ]year student|third[- ]year student)\b/i;
-function isMinor(about) {
+function isMinor(about, age) {
+  const a = String(age || '').match(/\d{1,3}/);
+  if (a && +a[0] < 18) return true;
   if (!about) return false;
   const m = about.match(/\bAge[^:\n]{0,20}:\s*(\d{1,3})/i);
   if (m && +m[1] < 18) return true;
   return MINOR.test(about);
 }
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function getJSON(url) {
-  for (let k = 0; k < 4; k++) {
-    const res = await fetch(url, { headers: { 'User-Agent': 'PassionePrimeBot/1.0' } }).catch(() => null);
+async function req(url, opts = {}) {
+  for (let k = 0; k < 3; k++) {
+    const res = await fetch(url, { ...opts, headers: { 'User-Agent': 'PassionePrimeBot/1.0', Accept: 'application/json', ...(opts.headers || {}) }, signal: AbortSignal.timeout(10_000) }).catch(() => null);
     if (res?.ok) return res.json();
-    await sleep(res?.status === 429 ? 3000 : 1500);
+    await sleep(res?.status === 429 ? 5000 : 1500);
   }
-  throw new Error(`Jikan injoignable (${url})`);
+  throw new Error(`source injoignable (${url})`);
 }
-async function loadPool() {
-  if (pool) return pool;
-  if (loading) return loading;
-  loading = (async () => {
-    try {
-      const cached = JSON.parse(fs.readFileSync(CACHE, 'utf8'));
-      if (cached.at > Date.now() - 7 * 86_400_000 && cached.pool?.length) { pool = cached.pool; return pool; }
-    } catch { /* pas de cache */ }
-    const all = [];
-    for (let page = 1; page <= PAGES; page++) {
-      const j = await getJSON(`${API}/top/characters?page=${page}`);
-      for (const c of j.data || []) all.push(c);
-      await sleep(1200); // l'API limite à ~1 requête/s
+const AL_QUERY = `query ($page: Int) { Page(page: $page, perPage: 50) { characters(sort: FAVOURITES_DESC) {
+  id name { full } image { large } favourites age description(asHtml: false)
+  media(perPage: 1, sort: POPULARITY_DESC) { nodes { title { romaji english } } } } } }`;
+const SOURCES = {
+  anilist: {
+    pages: 12,
+    wait: 2500,
+    async page(n) {
+      const j = await req('https://graphql.anilist.co', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ query: AL_QUERY, variables: { page: n } }) });
+      return (j.data?.Page?.characters || []).filter((c) => c.image?.large && !isMinor(c.description, c.age)).map((c) => ({
+        id: `a${c.id}`, name: c.name?.full || '?', image: c.image.large, fav: c.favourites || 0,
+        series: c.media?.nodes?.[0]?.title?.english || c.media?.nodes?.[0]?.title?.romaji || null,
+      }));
+    },
+  },
+  jikan: {
+    pages: 24,
+    wait: 1200,
+    async page(n) {
+      const j = await req(`https://api.jikan.moe/v4/top/characters?page=${n}`);
+      return (j.data || []).filter((c) => c.images?.jpg?.image_url && !isMinor(c.about)).map((c) => ({
+        id: `m${c.mal_id}`, name: c.name, image: c.images.jpg.image_url, fav: c.favorites || 0, series: null,
+      }));
+    },
+  },
+};
+function rerank() {
+  pool.sort((a, b) => b.fav - a.fav).forEach((c, k) => { c.rank = k + 1; });
+}
+function saveCache(src) {
+  try { fs.mkdirSync(path.dirname(CACHE), { recursive: true }); fs.writeFileSync(CACHE, JSON.stringify({ at: Date.now(), src, pool })); } catch { /* tant pis */ }
+}
+// Renvoie la liste dès qu'au moins une page est prête
+function loadPool() {
+  if (pool?.length) return Promise.resolve(pool);
+  if (firstPage) return firstPage;
+  try {
+    const cached = JSON.parse(fs.readFileSync(CACHE, 'utf8'));
+    if (cached.at > Date.now() - 7 * 86_400_000 && cached.pool?.length) { pool = cached.pool; return Promise.resolve(pool); }
+  } catch { /* pas de cache */ }
+  firstPage = (async () => {
+    for (const [name, src] of Object.entries(SOURCES)) {
+      try {
+        const p1 = await src.page(1);
+        if (!p1.length) continue;
+        pool = p1;
+        rerank();
+        // le reste en arrière-plan
+        filling = (async () => {
+          for (let n = 2; n <= src.pages; n++) {
+            await sleep(src.wait);
+            try { const more = await src.page(n); const seen = new Set(pool.map((c) => c.id)); pool.push(...more.filter((c) => !seen.has(c.id))); rerank(); } catch (e) { console.warn(`[potes] persos page ${n} :`, e.message); }
+          }
+          saveCache(name);
+          console.log(`🎴 [potes] ${pool.length} persos chargés depuis ${name}`);
+        })().finally(() => { filling = null; });
+        return pool;
+      } catch (e) { console.warn(`[potes] persos (${name}) :`, e.message); }
     }
-    const list = all
-      .filter((c) => c.images?.jpg?.image_url && !isMinor(c.about))
-      .map((c) => ({ id: c.mal_id, name: c.name, image: c.images.jpg.image_url, fav: c.favorites || 0 }))
-      .sort((a, b) => b.fav - a.fav)
-      .map((c, k) => ({ ...c, rank: k + 1 }));
-    pool = list;
-    try { fs.mkdirSync(path.dirname(CACHE), { recursive: true }); fs.writeFileSync(CACHE, JSON.stringify({ at: Date.now(), pool })); } catch { /* tant pis */ }
-    console.log(`🎴 [potes] ${pool.length} persos d'anime chargés (${all.length - pool.length} écartés)`);
-    return pool;
-  })().finally(() => { loading = null; });
-  return loading;
+    throw new Error('aucune source de persos joignable');
+  })().finally(() => { firstPage = null; });
+  return firstPage;
 }
-// La série d'un perso (demandée une fois, puis gardée)
+// La série d'un perso (AniList la donne directement ; pour Jikan on la demande une fois)
 const seriesCache = new Map();
-async function seriesOf(id) {
-  if (seriesCache.has(id)) return seriesCache.get(id);
+async function seriesOf(c) {
+  if (c.series) return c.series;
+  if (!String(c.id).startsWith('m')) return null;
+  if (seriesCache.has(c.id)) return seriesCache.get(c.id);
   let s = null;
   try {
-    const j = await getJSON(`${API}/characters/${id}/full`);
-    const a = (j.data?.anime || [])[0]?.anime?.title || (j.data?.manga || [])[0]?.manga?.title;
-    s = a || null;
+    const j = await req(`https://api.jikan.moe/v4/characters/${String(c.id).slice(1)}/full`);
+    s = (j.data?.anime || [])[0]?.anime?.title || (j.data?.manga || [])[0]?.manga?.title || null;
   } catch { /* sans série */ }
-  seriesCache.set(id, s);
+  seriesCache.set(c.id, s);
   return s;
 }
 
@@ -90,7 +131,7 @@ function gstore(gid) {
   g.gacha ??= { owners: {}, rolls: {}, trades: {} };
   return g.gacha;
 }
-const byId = (id) => pool?.find((c) => c.id === +id);
+const byId = (id) => pool?.find((c) => String(c.id) === String(id));
 
 function card(c, series, ownerId, extra = '') {
   const r = rarityOf(c.rank);
@@ -99,7 +140,7 @@ function card(c, series, ownerId, extra = '') {
     .setTitle(`${r.emoji} ${c.name}`)
     .setDescription(`${series ? `📺 *${series}*\n` : ''}${r.emoji} **${r.name}** • #${c.rank} • valeur ${money(r.value)}\n${ownerId ? `💞 Appartient à <@${ownerId}>` : '✨ Libre : clique vite pour le claim !'}${extra}`)
     .setImage(c.image)
-    .setFooter({ text: `❤️ ${fmt(c.fav)} fans sur MyAnimeList` });
+    .setFooter({ text: `❤️ ${fmt(c.fav)} fans` });
 }
 const claimRow = (msgKey, disabled) => [new ActionRowBuilder().addComponents(
   new ButtonBuilder().setCustomId(`gacha:claim:${msgKey}`).setLabel('Claim').setEmoji('💖').setStyle(ButtonStyle.Success).setDisabled(disabled))];
@@ -121,8 +162,8 @@ module.exports = [
       if (!free && u.coins < G.ROLL_PRICE) return i.reply({ embeds: [err(`Plus de rolls gratuits cette heure-ci, et il faut ${money(G.ROLL_PRICE)} pour un roll en plus (tu as ${money(u.coins)}).`)], flags: MessageFlags.Ephemeral });
       await i.deferReply();
       let list;
-      try { list = await loadPool(); } catch (e) {
-        return i.editReply({ embeds: [err('Impossible de joindre la base des persos pour l\'instant, réessaie dans une minute.')] });
+      try { list = await Promise.race([loadPool(), sleep(25_000).then(() => { throw new Error('trop long'); })]); } catch (e) {
+        return i.editReply({ embeds: [err('Les persos sont en cours de téléchargement ou la base ne répond pas. Réessaie dans une minute 🙏')] });
       }
       if (!list.length) return i.editReply({ embeds: [err('Aucun perso disponible.')] });
       if (free) u.rollsUsed++; else u.coins -= G.ROLL_PRICE;
@@ -134,7 +175,7 @@ module.exports = [
       const gs = gstore(i.guild.id);
       const owner = gs.owners[c.id];
       const left = free ? `${G.FREE_ROLLS - u.rollsUsed} roll(s) gratuit(s) restant(s) cette heure` : `roll payé ${money(G.ROLL_PRICE)}`;
-      const series = await seriesOf(c.id);
+      const series = await Promise.race([seriesOf(c), sleep(4000).then(() => null)]);
       const key = `${Date.now().toString(36)}${rand(10, 99)}`;
       gs.rolls[key] = { id: c.id, at: Date.now(), by: i.user.id };
       for (const [k, v] of Object.entries(gs.rolls)) if (Date.now() - v.at > 10 * 60_000) delete gs.rolls[k];
@@ -218,7 +259,7 @@ module.exports.buttons = {
       u.lastClaim = Date.now();
       db.save();
       const c = byId(roll.id);
-      return i.update({ content: `💖 ${i.user} claim **${c?.name || 'ce perso'}** !`, embeds: c ? [card(c, seriesCache.get(c.id), i.user.id)] : [], components: [], allowedMentions: { users: [] } });
+      return i.update({ content: `💖 ${i.user} claim **${c?.name || 'ce perso'}** !`, embeds: c ? [card(c, c.series || seriesCache.get(c.id), i.user.id)] : [], components: [], allowedMentions: { users: [] } });
     }
     const tr = gs.trades[key];
     if (!tr) return i.reply({ content: 'Cet échange n\'existe plus.', flags: MessageFlags.Ephemeral });
@@ -234,6 +275,6 @@ module.exports.buttons = {
   },
 };
 
-module.exports._test = { isMinor, loadPool, rarityOf, setPool: (p) => { pool = p; } };
+module.exports._test = { isMinor, loadPool, rarityOf, SOURCES, setPool: (p) => { pool = p; } };
 // Préchargement en arrière-plan au démarrage (sans bloquer le bot)
 setTimeout(() => loadPool().catch((e) => console.warn('[potes] persos :', e.message)), 20_000);

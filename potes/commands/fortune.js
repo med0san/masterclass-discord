@@ -132,10 +132,107 @@ const STOCK = { FEE: 0.05, MAX: 1000 };
 const stockPrice = (u) => 50 + Math.floor(Object.values(u.days || {}).reduce((s, x) => s + x, 0) / 20);
 
 // ---------- 📊 Investissement ----------
-const INVEST = { DAYS: 7, MIN: 100, MAX: 100000 };
-const INVEST_TABLE = [[30, 0.5, '📉 Krach…'], [35, 1, '😐 Ni gagné ni perdu'], [25, 1.5, '📈 Belle affaire'], [8, 2, '🚀 Gros coup'], [2, 3, '💎 Le coup du siècle']];
+// Plus on laisse longtemps, plus ça peut monter haut :
+//   • dès 7 jours : on peut récupérer
+//   • chaque jour en plus : +2 % sur le résultat (jusqu'à +60 %, atteint à 37 jours)
+//   • dès 14 jours : ×5 devient possible • dès 30 jours : ×10 devient possible
+const INVEST = { DAYS: 7, MIN: 100, MAX: 100000, BONUS_PER_DAY: 0.02, BONUS_MAX_DAYS: 30, NOTIFY: [7, 14, 30] };
+const investDays = (inv) => Math.floor((Date.now() - (inv.at || inv.until - INVEST.DAYS * DAY)) / DAY);
+const investBonus = (days) => 1 + INVEST.BONUS_PER_DAY * Math.min(INVEST.BONUS_MAX_DAYS, Math.max(0, days - INVEST.DAYS));
+function investTable(days) {
+  const t = [[30, 0.5, '📉 Krach…'], [35, 1, '😐 Ni gagné ni perdu'], [25, 1.5, '📈 Belle affaire'], [8, 2, '🚀 Gros coup'], [2, 3, '💎 Le coup du siècle']];
+  if (days >= 14) { t[0][0] -= 3; t.push([3, 5, '🌋 Énorme !']); }
+  if (days >= 30) { t[0][0] -= 2; t.push([2, 10, '🌌 LE JACKPOT ×10 !!!']); }
+  return t;
+}
+const tableText = (days) => investTable(days).map(([w, m]) => `×${String(m).replace('.', ',')} (${w} %)`).join(' • ');
+function investStatus(u) {
+  const days = investDays(u.invest);
+  const b = investBonus(days);
+  const next = days < 7 ? `Récupérable <t:${Math.floor(u.invest.until / 1000)}:R>` : days < 14 ? `🌋 ×5 débloqué dans ${14 - days} jour(s)` : days < 30 ? `🌌 ×10 débloqué dans ${30 - days} jour(s)` : days < 37 ? `Bonus max dans ${37 - days} jour(s)` : 'Tout est au max 🔥';
+  return `💰 Placé : ${money(u.invest.amount)} depuis **${days} jour(s)**\n` +
+    `🎲 Tirage actuel : ${tableText(days)}\n` +
+    `➕ Bonus de patience : **+${Math.round((b - 1) * 100)} %** sur le résultat\n` +
+    `⏭️ ${next}`;
+}
+
+// ---------- 🚀 La fusée ----------
+// Le multiplicateur monte (×1,00 → ×2 → ×10…) et la fusée explose à un moment au hasard.
+// Encaisse avant l'explosion ! Option auto : encaisse tout seul à la valeur choisie.
+const ROCKET = { RATE: 0.08, EDGE: 0.01, MAX: 100, TICK: 1500 };
+const rocketStore = (gid) => { const g = db.guild(gid); g.rockets ??= {}; for (const [k, r] of Object.entries(g.rockets)) if (r.done && Date.now() - r.start > 3600_000) delete g.rockets[k]; return g.rockets; };
+const multAt = (r, now) => Math.floor(100 * Math.exp((ROCKET.RATE * (now - r.start)) / 1000)) / 100;
+const timeOf = (r, m) => r.start + (Math.log(m) / ROCKET.RATE) * 1000;
+const x = (m) => `×${m.toFixed(2).replace('.', ',')}`;
+function rocketView(r, now, end) {
+  const m = end ? end.m : Math.min(multAt(r, now), r.crash);
+  const lvl = Math.max(0, Math.min(12, Math.round((Math.log(m) / Math.log(20)) * 12)));
+  const sky = '▫️'.repeat(12 - lvl) + (end?.type === 'crash' ? '💥' : '🚀') + '🔥'.repeat(Math.min(3, lvl ? 1 + Math.floor(lvl / 5) : 0));
+  let text, color = 0x3498db;
+  if (!end) {
+    text = `## ${x(m)}\n${sky}\n\nMise : ${money(r.mise)} • Si tu encaisses maintenant : **${fmt(Math.floor(r.mise * m))}** ${cfg.CURRENCY}` + (r.auto ? `\n🤖 Encaissement auto à ${x(r.auto)}` : '');
+  } else if (end.type === 'cash') {
+    text = `## ✅ Encaissé à ${x(end.m)} !\n${sky}\n\n<@${r.user}> gagne ${money(Math.floor(r.mise * end.m))} (mise ${money(r.mise)})\n💥 La fusée a explosé à ${x(r.crash)}`;
+    color = cfg.COLOR_OK;
+  } else {
+    text = `## 💥 BOOM à ${x(r.crash)}\n${sky}\n\n<@${r.user}> perd ${money(r.mise)}… fallait encaisser !`;
+    color = cfg.COLOR_ERR;
+  }
+  return { embeds: [embed(text, color).setTitle('🚀 La fusée')], components: end ? [] : [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`fusee:cash:${r.id}`).setLabel('ENCAISSER').setEmoji('💰').setStyle(ButtonStyle.Success))], allowedMentions: { users: [] } };
+}
+// Règle la partie si elle est finie (encaissement auto atteint, ou explosion). Renvoie la fin ou null.
+function rocketSettle(gid, r, now, cashAt) {
+  if (r.done) return null;
+  const crashT = timeOf(r, r.crash);
+  let end = null;
+  if (r.auto && r.auto <= r.crash && now >= timeOf(r, r.auto)) end = { type: 'cash', m: r.auto };
+  else if (cashAt && now < crashT) end = { type: 'cash', m: Math.min(multAt(r, now), r.crash) };
+  else if (now >= crashT) end = { type: 'crash', m: r.crash };
+  if (!end) return null;
+  r.done = true;
+  if (end.type === 'cash') db.user(gid, r.user).coins += Math.floor(r.mise * end.m);
+  db.save();
+  return end;
+}
+async function rocketEdit(guild, r, payload) {
+  const ch = guild.channels.cache.get(r.channelId);
+  const msg = ch && (await ch.messages.fetch(r.messageId).catch(() => null));
+  if (msg) await msg.edit(payload).catch(() => {});
+}
+function rocketLoop(guild, r) {
+  Object.defineProperty(r, 'looping', { value: true, enumerable: false }); // pas sauvegardé
+  const timer = setInterval(async () => {
+    if (r.done) return clearInterval(timer);
+    const now = Date.now();
+    const end = rocketSettle(guild.id, r, now);
+    if (end) { clearInterval(timer); return rocketEdit(guild, r, rocketView(r, now, end)); }
+    rocketEdit(guild, r, rocketView(r, now));
+  }, ROCKET.TICK);
+}
 
 module.exports = [
+  {
+    data: new SlashCommandBuilder().setName('fusee').setDescription('🚀 La fusée : le gain monte… encaisse avant qu\'elle explose !')
+      .addIntegerOption((o) => o.setName('mise').setDescription('Ta mise').setRequired(true).setMinValue(10))
+      .addNumberOption((o) => o.setName('auto').setDescription('Encaisser tout seul à ce multiplicateur (ex. 2 = ×2)').setMinValue(1.01).setMaxValue(ROCKET.MAX)),
+    async execute(i) {
+      const mise = i.options.getInteger('mise');
+      const u = db.user(i.guild.id, i.user.id);
+      if (u.coins < mise) return broke(i, mise, u.coins);
+      const store = rocketStore(i.guild.id);
+      if (Object.values(store).some((r) => r.user === i.user.id && !r.done)) return i.reply({ embeds: [err('Tu as déjà une fusée en vol 🚀')], flags: MessageFlags.Ephemeral });
+      u.coins -= mise;
+      const crash = Math.min(ROCKET.MAX, Math.max(1, Math.floor((100 * (1 - ROCKET.EDGE)) / (1 - Math.random())) / 100));
+      const auto = i.options.getNumber('auto');
+      const r = { id: id6(), user: i.user.id, mise, start: Date.now() + 1500, crash, auto: auto ? Math.floor(auto * 100) / 100 : null, channelId: i.channel.id, done: false };
+      store[r.id] = r;
+      db.save();
+      await i.reply(rocketView(r, r.start));
+      r.messageId = (await i.fetchReply()).id;
+      db.save();
+      rocketLoop(i.guild, r);
+    },
+  },
   {
     data: new SlashCommandBuilder().setName('coffre').setDescription(`🧰 Coffre mystère à ${CHEST.PRICE} pièces : 1 chance sur 50 de gagner ×50 !`),
     execute(i) {
@@ -272,10 +369,11 @@ module.exports = [
     },
   },
   {
-    data: new SlashCommandBuilder().setName('investir').setDescription(`📊 Bloque des pièces ${INVEST.DAYS} jours : tu récupères entre ×0,5 et ×3`)
+    data: new SlashCommandBuilder().setName('investir').setDescription('📊 Place des pièces au moins 7 jours : plus tu attends, plus ça peut monter (jusqu\'à ×10)')
       .addSubcommand((s) => s.setName('placer').setDescription('Placer des pièces')
         .addIntegerOption((o) => o.setName('montant').setDescription('Combien').setRequired(true).setMinValue(INVEST.MIN).setMaxValue(INVEST.MAX)))
-      .addSubcommand((s) => s.setName('recuperer').setDescription('Récupérer ton placement (après 7 jours)')),
+      .addSubcommand((s) => s.setName('voir').setDescription('Où en est ton placement (plus tu attends, plus ça peut monter)'))
+      .addSubcommand((s) => s.setName('recuperer').setDescription('Récupérer ton placement (dès 7 jours)')),
     execute(i) {
       const u = db.user(i.guild.id, i.user.id);
       if (i.options.getSubcommand() === 'placer') {
@@ -283,19 +381,24 @@ module.exports = [
         const amount = i.options.getInteger('montant');
         if (u.coins < amount) return broke(i, amount, u.coins);
         u.coins -= amount;
-        u.invest = { amount, until: Date.now() + INVEST.DAYS * DAY };
+        u.invest = { amount, at: Date.now(), until: Date.now() + INVEST.DAYS * DAY, notified: [] };
         db.save();
-        return i.reply({ embeds: [ok(`📊 ${money(amount)} placés ! Récupère-les <t:${Math.floor(u.invest.until / 1000)}:R> avec \`/investir recuperer\`.\nRésultat possible : ×0,5 (30 %), ×1 (35 %), ×1,5 (25 %), ×2 (8 %), ×3 (2 %).`)] });
+        return i.reply({ embeds: [ok(`📊 ${money(amount)} placés ! Récupérables <t:${Math.floor(u.invest.until / 1000)}:R>.\n\n` +
+          `⏳ **Plus tu attends, plus ça peut monter :**\n• dès 7 jours : ×0,5 à ×3\n• chaque jour en plus : **+2 %** sur le résultat (jusqu'à +60 %)\n• dès 14 jours : 🌋 **×5** possible\n• dès 30 jours : 🌌 **×10** possible\n\n📬 Je t'envoie un MP à 7, 14 et 30 jours.`)] });
       }
       if (!u.invest) return i.reply({ embeds: [err('Tu n\'as rien placé. `/investir placer`')], flags: MessageFlags.Ephemeral });
+      if (i.options.getSubcommand() === 'voir') return i.reply({ embeds: [embed(investStatus(u), cfg.COLOR).setTitle('📊 Ton placement')], flags: MessageFlags.Ephemeral });
       if (Date.now() < u.invest.until) return i.reply({ embeds: [err(`Encore un peu de patience : disponible <t:${Math.floor(u.invest.until / 1000)}:R>.`)], flags: MessageFlags.Ephemeral });
-      const [, mult, label] = weighted(INVEST_TABLE);
-      const back = Math.floor(u.invest.amount * mult);
+      const days = investDays(u.invest);
+      const [, mult, label] = weighted(investTable(days));
+      const bonus = investBonus(days);
+      const back = Math.floor(u.invest.amount * mult * bonus);
       const placed = u.invest.amount;
       u.coins += back;
       u.invest = null;
       db.save();
-      i.reply({ embeds: [embed(`${label} **×${String(mult).replace('.', ',')}**\nTu avais placé ${money(placed)}, tu récupères ${money(back)} !\nSolde : ${money(u.coins)}`, mult > 1 ? cfg.COLOR_GOLD : mult < 1 ? cfg.COLOR_ERR : cfg.COLOR).setTitle('📊 Investissement')] });
+      const big = mult * bonus >= 3;
+      i.reply({ embeds: [embed(`${label} **×${String(mult).replace('.', ',')}**${bonus > 1 ? ` + bonus de patience **+${Math.round((bonus - 1) * 100)} %** (${days} jours)` : ''}\nTu avais placé ${money(placed)}, tu récupères ${money(back)} !\nSolde : ${money(u.coins)}`, mult * bonus > 1 ? cfg.COLOR_GOLD : cfg.COLOR_ERR).setTitle(big ? '📊 Investissement 🔥' : '📊 Investissement')] });
     },
   },
   {
@@ -323,11 +426,41 @@ module.exports = [
 module.exports.tick = async (client) => {
   for (const guild of client.guilds.cache.values()) {
     for (const [id, h] of Object.entries(heistStore(guild.id))) if (Date.now() >= h.until) await runHeist(guild, id).catch(() => {});
+    // Fusées en vol après un redémarrage du bot (leur animation s'est arrêtée)
+    for (const r of Object.values(rocketStore(guild.id))) {
+      if (r.done || r.looping) continue;
+      const end = rocketSettle(guild.id, r, Date.now());
+      if (end) await rocketEdit(guild, r, rocketView(r, Date.now(), end));
+    }
+    // 📬 MP quand un placement atteint 7, 14 ou 30 jours
+    for (const [uid, u] of Object.entries(db.guild(guild.id).users)) {
+      if (!u.invest) continue;
+      const days = investDays(u.invest);
+      u.invest.notified ??= [];
+      const step = INVEST.NOTIFY.filter((d) => days >= d && !u.invest.notified.includes(d)).pop();
+      if (!step) continue;
+      for (const d of INVEST.NOTIFY) if (d <= days && !u.invest.notified.includes(d)) u.invest.notified.push(d);
+      db.save();
+      const msg = step === 7 ? `📊 Ton placement de ${fmt(u.invest.amount)} pièces sur **${guild.name}** est prêt ! \`/investir recuperer\` maintenant… ou attends : chaque jour en plus = +2 %, et ×5 possible dès 14 jours 🌋`
+        : step === 14 ? `🌋 Ton placement sur **${guild.name}** a 14 jours : le **×5** est débloqué ! Récupère-le, ou tiens jusqu'à 30 jours pour le ×10 🌌`
+        : `🌌 Ton placement sur **${guild.name}** a 30 jours : le **×10** est débloqué ! \`/investir recuperer\``;
+      client.users.fetch(uid).then((usr) => usr.send(msg)).catch(() => {});
+    }
   }
 };
 
 module.exports.buttons = {
   ...events.buttons,
+  async fusee(i, [, id]) {
+    const r = rocketStore(i.guild.id)[id];
+    if (!r) return i.reply({ content: 'Cette fusée n\'existe plus.', flags: MessageFlags.Ephemeral });
+    if (i.user.id !== r.user) return i.reply({ content: 'Ce n\'est pas ta fusée 🚀', flags: MessageFlags.Ephemeral });
+    const now = Date.now();
+    if (r.done) return i.reply({ content: 'Trop tard, la partie est finie !', flags: MessageFlags.Ephemeral });
+    if (now < r.start) return i.reply({ content: 'Attends le décollage 😅', flags: MessageFlags.Ephemeral });
+    const end = rocketSettle(i.guild.id, r, now, true);
+    await i.update(rocketView(r, now, end || { type: 'crash', m: r.crash }));
+  },
   async grat(i, [id, k]) {
     const store = scratchStore(i.guild.id);
     const s = store[id];

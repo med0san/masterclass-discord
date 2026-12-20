@@ -4,6 +4,7 @@ const cfg = require('../config');
 const db = require('../db');
 const { embed, ok, err, money, fmt, rand, isAdmin, cooldownLeft } = require('../utils');
 const events = require('../features/events');
+const alliance = require('../features/alliance');
 
 const MIN = 60_000, DAY = 86_400_000;
 const id6 = () => Math.random().toString(36).slice(2, 8);
@@ -83,23 +84,27 @@ const betText = (bet) => `<@${bet.a}> parie ${money(bet.mise)} contre <@${bet.b}
   (bet.accepted ? `💰 Cagnotte : ${money(bet.mise * 2)}\nLes deux cliquent sur le gagnant (ou un admin tranche). Les deux cliquent « Annuler » pour rembourser.` : `<@${bet.b}>, tu relèves le défi ?`);
 
 // ---------- 🏦 Braquage ----------
-const HEIST = { MIN_P: 3, MAX_P: 5, WAIT: 2 * MIN, BASE: 0.2, PER: 0.08, MULT: 3 };
-const heists = new Map();
-const heistChance = (n) => Math.min(0.95, HEIST.BASE + HEIST.PER * n);
+const HEIST = { MIN_P: 2, MAX_P: 5, WAIT: 2 * MIN, BASE: 0.35, PER: 0.1, ALLY_BONUS: 0.1, MULT: 3 };
+// Braquages en cours, gardés dans les données (survivent à un redémarrage)
+const heistStore = (gid) => { const g = db.guild(gid); g.heists ??= {}; return g.heists; };
+// Deux alliés dans la même équipe = +10 % de réussite
+const alliedPair = (gid, crew) => crew.some((u) => { const a = alliance.of(gid, u); return a && crew.includes(alliance.partner(a, u)); });
+const heistChance = (n, allied) => Math.min(0.95, HEIST.BASE + HEIST.PER * n + (allied ? HEIST.ALLY_BONUS : 0));
 const heistRow = (id, done) => [new ActionRowBuilder().addComponents(
   new ButtonBuilder().setCustomId(`braq:join:${id}`).setLabel('Je suis de la partie').setEmoji('🔫').setStyle(ButtonStyle.Danger).setDisabled(done),
   new ButtonBuilder().setCustomId(`braq:go:${id}`).setLabel('Lancer le braquage').setEmoji('🚨').setStyle(ButtonStyle.Success).setDisabled(done))];
-const heistText = (h) => `🏦 <@${h.boss}> monte un braquage ! Mise : ${money(h.mise)} chacun.\n` +
+const heistText = (h, gid) => `🏦 <@${h.boss}> monte un braquage ! Mise : ${money(h.mise)} chacun.\n` +
   `👥 Équipe (${h.crew.length}/${HEIST.MAX_P}) : ${h.crew.map((u) => `<@${u}>`).join(' ')}\n` +
-  `🎯 Chance de réussite : **${Math.round(heistChance(h.crew.length) * 100)} %** (plus on est, mieux c'est)\n` +
+  `🎯 Chance de réussite : **${Math.round(heistChance(h.crew.length, alliedPair(gid, h.crew)) * 100)} %** (plus on est, mieux c'est • 🤝 +10 % si deux alliés sont dans l'équipe)\n` +
   `💰 Si ça passe : chacun repart avec ${money(h.mise * HEIST.MULT)}. Sinon tout le monde perd sa mise.\n` +
   `Il faut au moins ${HEIST.MIN_P} braqueurs. Départ automatique <t:${Math.floor(h.until / 1000)}:R>.`;
 async function runHeist(guild, id) {
-  const h = heists.get(id);
+  const store = heistStore(guild.id);
+  const h = store[id];
   if (!h || h.done) return;
   h.done = true;
-  heists.delete(id);
-  clearTimeout(h.timer);
+  delete store[id];
+  db.save();
   const ch = guild.channels.cache.get(h.channelId);
   const msg = ch && (await ch.messages.fetch(h.messageId).catch(() => null));
   // Ceux qui n'ont plus assez de pièces au départ sont virés de l'équipe
@@ -108,7 +113,7 @@ async function runHeist(guild, id) {
     await msg?.edit({ embeds: [embed(`🚫 Braquage annulé : il faut au moins ${HEIST.MIN_P} braqueurs avec ${money(h.mise)} (${crew.length} seulement). Personne n'a rien payé.`, 0x95a5a6).setTitle('🏦 Braquage')], components: [] }).catch(() => {});
     return;
   }
-  const chance = heistChance(crew.length);
+  const chance = heistChance(crew.length, alliedPair(guild.id, crew));
   const win = Math.random() < chance;
   for (const u of crew) {
     const usr = db.user(guild.id, u);
@@ -196,7 +201,7 @@ module.exports = [
     },
   },
   {
-    data: new SlashCommandBuilder().setName('braquage').setDescription('🏦 Braquage en équipe (3 à 5) : réussi = mise ×3 pour tous, raté = tout le monde perd')
+    data: new SlashCommandBuilder().setName('braquage').setDescription('🏦 Braquage en équipe (2 à 5) : réussi = mise ×3 pour tous, raté = tout le monde perd')
       .addIntegerOption((o) => o.setName('mise').setDescription('Mise de chaque braqueur').setRequired(true).setMinValue(50)),
     async execute(i) {
       const mise = i.options.getInteger('mise');
@@ -204,10 +209,10 @@ module.exports = [
       if (u.coins < mise) return broke(i, mise, u.coins);
       const id = id6();
       const h = { boss: i.user.id, mise, crew: [i.user.id], until: Date.now() + HEIST.WAIT, channelId: i.channel.id, done: false };
-      heists.set(id, h);
-      await i.reply({ embeds: [embed(heistText(h), 0x2c3e50).setTitle('🏦 Braquage')], components: heistRow(id), allowedMentions: { users: [] } });
+      heistStore(i.guild.id)[id] = h;
+      await i.reply({ embeds: [embed(heistText(h, i.guild.id), 0x2c3e50).setTitle('🏦 Braquage')], components: heistRow(id), allowedMentions: { users: [] } });
       h.messageId = (await i.fetchReply()).id;
-      h.timer = setTimeout(() => runHeist(i.guild, id).catch(() => {}), HEIST.WAIT);
+      db.save();
     },
   },
   {
@@ -314,6 +319,13 @@ module.exports = [
   },
 ];
 
+// Toutes les 15 s : lance les braquages dont le temps d'attente est écoulé
+module.exports.tick = async (client) => {
+  for (const guild of client.guilds.cache.values()) {
+    for (const [id, h] of Object.entries(heistStore(guild.id))) if (Date.now() >= h.until) await runHeist(guild, id).catch(() => {});
+  }
+};
+
 module.exports.buttons = {
   ...events.buttons,
   async grat(i, [id, k]) {
@@ -364,7 +376,7 @@ module.exports.buttons = {
     i.reply({ content: `🗳️ Vote enregistré. ${bet.votes[bet.a] && bet.votes[bet.b] ? 'Vous n\'êtes pas d\'accord : un admin peut trancher.' : 'On attend l\'autre parieur.'}`, flags: MessageFlags.Ephemeral });
   },
   async braq(i, [action, id]) {
-    const h = heists.get(id);
+    const h = heistStore(i.guild.id)[id];
     if (!h || h.done) return i.reply({ content: 'Ce braquage est terminé.', flags: MessageFlags.Ephemeral });
     if (action === 'join') {
       if (h.crew.includes(i.user.id)) return i.reply({ content: 'Tu es déjà dans l\'équipe 🔫', flags: MessageFlags.Ephemeral });
@@ -372,7 +384,8 @@ module.exports.buttons = {
       const u = db.user(i.guild.id, i.user.id);
       if (u.coins < h.mise) return broke(i, h.mise, u.coins);
       h.crew.push(i.user.id);
-      await i.update({ embeds: [embed(heistText(h), 0x2c3e50).setTitle('🏦 Braquage')], components: heistRow(id), allowedMentions: { users: [] } });
+      db.save();
+      await i.update({ embeds: [embed(heistText(h, i.guild.id), 0x2c3e50).setTitle('🏦 Braquage')], components: heistRow(id), allowedMentions: { users: [] } });
       if (h.crew.length >= HEIST.MAX_P) runHeist(i.guild, id).catch(() => {});
       return;
     }

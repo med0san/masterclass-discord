@@ -13,7 +13,7 @@ const G = {
   FREE_ROLLS: 6, // rolls gratuits par heure
   ROLL_PRICE: 250, // roll supplémentaire
   CLAIM_CD: 2 * 3600_000, // un claim toutes les 2 h
-  CLAIM_WINDOW: 60_000, // 1 min pour claim un roll
+  CLAIM_WINDOW: 120_000, // 2 min pour claim un roll
 };
 const RARITY = [
   { max: 25, name: 'Légendaire', emoji: '💎', color: 0xf1c40f, value: 6000 },
@@ -133,17 +133,17 @@ function gstore(gid) {
 }
 const byId = (id) => pool?.find((c) => String(c.id) === String(id));
 
-function card(c, series, ownerId, extra = '') {
+function card(c, series, ownerId, extra = '', until = 0) {
   const r = rarityOf(c.rank);
   return new EmbedBuilder()
     .setColor(r.color)
     .setTitle(`${r.emoji} ${c.name}`)
-    .setDescription(`${series ? `📺 *${series}*\n` : ''}${r.emoji} **${r.name}** • #${c.rank} • valeur ${money(r.value)}\n${ownerId ? `💞 Appartient à <@${ownerId}>` : '✨ Libre : clique vite pour le claim !'}${extra}`)
+    .setDescription(`${series ? `📺 *${series}*\n` : ''}${r.emoji} **${r.name}** • #${c.rank} • valeur ${money(r.value)}\n${ownerId ? `💞 Appartient à <@${ownerId}>` : until ? (until > Date.now() ? `✨ Libre : claim-le <t:${Math.floor(until / 1000)}:R> !` : '⌛ Personne ne l\'a claim à temps') : '✨ Libre'}${extra}`)
     .setImage(c.image)
     .setFooter({ text: `❤️ ${fmt(c.fav)} fans` });
 }
 const claimRow = (msgKey, disabled) => [new ActionRowBuilder().addComponents(
-  new ButtonBuilder().setCustomId(`gacha:claim:${msgKey}`).setLabel('Claim').setEmoji('💖').setStyle(ButtonStyle.Success).setDisabled(disabled))];
+  new ButtonBuilder().setCustomId(`gacha:claim:${msgKey}`).setLabel(disabled ? 'Trop tard (2 min écoulées)' : 'Claim').setEmoji(disabled ? '⌛' : '💖').setStyle(disabled ? ButtonStyle.Secondary : ButtonStyle.Success).setDisabled(disabled))];
 
 const ownedBy = (gid, userId) => Object.entries(gstore(gid).owners).filter(([, u]) => u === userId).map(([id]) => byId(id)).filter(Boolean).sort((a, b) => a.rank - b.rank);
 function findOwned(gid, userId, query) {
@@ -188,8 +188,9 @@ module.exports = [
       gs.rolls[key] = { id: c.id, at: Date.now(), by: i.user.id };
       for (const [k, v] of Object.entries(gs.rolls)) if (Date.now() - v.at > 10 * 60_000) delete gs.rolls[k];
       db.save();
-      await i.editReply({ content: `🎴 ${i.user} roll… *(${left})*`, embeds: [card(c, series, owner)], components: owner ? [] : claimRow(key, false), allowedMentions: { users: [] } });
-      if (!owner) setTimeout(() => { if (gs.rolls[key] && !gs.owners[c.id]) i.editReply({ components: claimRow(key, true) }).catch(() => {}); }, G.CLAIM_WINDOW);
+      const until = Date.now() + G.CLAIM_WINDOW;
+      await i.editReply({ content: `🎴 ${i.user} roll… *(${left})*`, embeds: [card(c, series, owner, '', owner ? 0 : until)], components: owner ? [] : claimRow(key, false), allowedMentions: { users: [] } });
+      if (!owner) setTimeout(() => { if (gs.rolls[key] && !gs.owners[c.id]) i.editReply({ embeds: [card(c, series, null, '', until)], components: claimRow(key, true) }).catch(() => {}); }, G.CLAIM_WINDOW);
     },
   },
   {
@@ -270,7 +271,7 @@ module.exports.buttons = {
       if (gs.owners[roll.id]) return i.reply({ content: '😬 Quelqu\'un l\'a déjà claim !', flags: MessageFlags.Ephemeral });
       const u = db.user(i.guild.id, i.user.id);
       const wait = (u.lastClaim || 0) + G.CLAIM_CD - Date.now();
-      if (wait > 0) return i.reply({ content: `⏳ Prochain claim possible <t:${Math.floor((Date.now() + wait) / 1000)}:R>.`, flags: MessageFlags.Ephemeral });
+      if (wait > 0) return i.reply({ content: `⏳ Tu as déjà claim un perso il y a moins de 2 h. Prochain claim possible <t:${Math.floor((Date.now() + wait) / 1000)}:R>. Les autres peuvent encore le prendre !`, flags: MessageFlags.Ephemeral });
       gs.owners[roll.id] = i.user.id;
       u.lastClaim = Date.now();
       db.save();

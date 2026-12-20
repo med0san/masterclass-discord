@@ -8,36 +8,43 @@
 const { MessageFlags } = require('discord.js');
 const cfg = require('../config');
 
+const db = require('../db');
+
 const MIN = 60_000;
-const state = new Map(); // "guildId:userId" → { lastActive }
-const key = (guildId, userId) => `${guildId}:${userId}`;
+// Dernière activité de chacun, gardée dans les données du bot : un redémarrage
+// (mise à jour du code) ne remet plus les compteurs à zéro.
+const store = (gid) => { const g = db.guild(gid); g.voiceActive ??= {}; return g.voiceActive; };
 
 const isDeaf = (v) => !!(v?.selfDeaf || v?.serverDeaf);
 
-function get(member) {
-  const k = key(member.guild.id, member.id);
-  let s = state.get(k);
-  if (!s) { s = { lastActive: Date.now() }; state.set(k, s); }
-  return s;
+function lastActive(member) {
+  const st = store(member.guild.id);
+  if (!st[member.id]) { st[member.id] = Date.now(); db.save(); } // inconnu : on lui laisse le temps
+  return st[member.id];
+}
+function touch(member) {
+  store(member.guild.id)[member.id] = Date.now();
+  db.save();
 }
 
-// La personne a parlé ou fait quelque chose
-function markActive(member) {
+// La personne a parlé ou fait quelque chose.
+// quiet : seulement si on ne la connaît pas encore (ne remet pas à zéro un compteur existant)
+function markActive(member, { quiet = false } = {}) {
   if (!member?.guild || member.user?.bot || !member.voice?.channelId) return;
-  get(member).lastActive = Date.now();
+  if (quiet) lastActive(member); else touch(member);
 }
 
 function onVoiceUpdate(oldState, newState) {
   const member = newState.member || oldState.member;
   if (!member || member.user.bot) return;
-  if (!newState.channelId) { state.delete(key(member.guild.id, member.id)); return; }
+  if (!newState.channelId) { delete store(member.guild.id)[member.id]; db.save(); return; }
   const changed =
     oldState.channelId !== newState.channelId ||
     oldState.selfMute !== newState.selfMute ||
     oldState.selfDeaf !== newState.selfDeaf ||
     oldState.selfVideo !== newState.selfVideo ||
     oldState.streaming !== newState.streaming;
-  if (changed) get(member).lastActive = Date.now();
+  if (changed) touch(member);
 }
 
 function isAfk(member, now = Date.now()) {
@@ -50,7 +57,7 @@ function isAfk(member, now = Date.now()) {
   if (others === 0) return false;
   // À plusieurs, dans le vocal écouté par le bot : celui qui ne parle plus depuis longtemps est AFK
   if (!listen.listening(member.guild.id, v.channelId)) return false;
-  return now - get(member).lastActive >= cfg.AFK_SILENCE_MIN * MIN;
+  return now - lastActive(member) >= cfg.AFK_SILENCE_MIN * MIN;
 }
 
 // Anciens boutons « Je suis là ! » encore affichés : on les fait simplement disparaître
@@ -60,4 +67,4 @@ async function handle(i) {
   await i.message?.delete().catch(() => {});
 }
 
-module.exports = { markActive, onVoiceUpdate, isAfk, isDeaf, handle, _state: state };
+module.exports = { markActive, onVoiceUpdate, isAfk, isDeaf, handle };

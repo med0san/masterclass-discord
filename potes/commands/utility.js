@@ -21,7 +21,7 @@ module.exports = [
           { name: '🎴 Roll anime', value: '`/roll` tire un perso d\'anime (6 gratuits/heure) • 💖 claim-le avant les autres (1 claim / 2 h) • `/collection` • `/vendreperso` • `/echangeperso`' },
           { name: '😂 Fun', value: '`/tupreferes` `/8ball` `/pfc` `/de` `/choix` `/note` `/ship` `/blague` `/sondage`' },
           { name: '🛠️ Utile', value: '`/anniv` `/rappel` `/serveur` `/avatar`' },
-          { name: '🛡️ Admin', value: '`/config` `/evenement` `/installer` `/annonce` `/ajuster` `/clear` `/timeout` `/dire` `/donnerpieces`' }
+          { name: '🛡️ Admin', value: '`/config` `/evenement` `/annulervol` `/installer` `/annonce` `/ajuster` `/clear` `/timeout` `/dire` `/donnerpieces`' }
         );
       i.reply({ embeds: [e], flags: MessageFlags.Ephemeral });
     },

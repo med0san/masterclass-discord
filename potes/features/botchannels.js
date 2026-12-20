@@ -9,10 +9,16 @@ const LIST = [
   ['announces', '📢', 'annonces-bot', 'Résultats du dimanche 20h, tirage de la loterie, Wrapped de fin d\'année'],
   ['events', '⚡', 'evenements', 'Drops de pièces, boss (/attaquer), questions éclair, pluies de pièces'],
   ['levels', '🆙', 'niveaux', 'Les montées de niveau de tout le monde'],
+  ['ranks', '🏆', 'classements', '/rang • /classement • /potes • /duos • /wrapped'],
+  ['economy', '💰', 'economie', '/daily • /travail • /solde • /donner • /boutique'],
+  ['bank', '🏛️', 'banque', '/alliance (banque commune) • /investir (placements)'],
+  ['lottery', '🎟️', 'loterie', '/loterie • tirage le dimanche à 20h'],
+  ['market', '📈', 'bourse', '/bourse • achète les actions de tes potes'],
   ['casino', '🎰', 'casino', '/coffre • /gratter • /roue • /fusee • /machine • /blackjack • /pileouface'],
-  ['economy', '💰', 'economie', '/daily • /travail • /solde • /boutique • /loterie • /bourse • /investir • /alliance'],
   ['heists', '🏦', 'braquages', '/braquage • /volbande • /pari • /vol • /duel'],
   ['gacha', '🎴', 'roll-anime', '/roll • /collection • /vendreperso • /echangeperso'],
+  ['fun', '😂', 'fun', '/8ball • /de • /choix • /tupreferes • /pfc • /note • /ship • /blague'],
+  ['gaming', '🎮', 'gaming', '/lfg • /equipes • /quoijouer'],
   ['counting', '🔢', 'compteur', 'On compte 1, 2, 3… chacun son tour. Une erreur = retour à 0 !'],
   ['birthdays', '🎂', 'anniversaires', 'Les anniversaires du serveur • /anniv definir'],
 ];
@@ -34,7 +40,7 @@ function serverSep(guild) {
 async function run(client) {
   for (const guild of client.guilds.cache.values()) {
     const g = db.guild(guild.id);
-    if (g.config.botChannelsV1) continue;
+    if (g.config.botChannelsV2) continue; // V2 : ajoute les salons qui manquent (banque, loterie, bourse…)
     g.config.channels ??= {};
     const sep = serverSep(guild);
     let cat = guild.channels.cache.find((c) => c.type === ChannelType.GuildCategory && c.name === CATEGORY);
@@ -43,15 +49,19 @@ async function run(client) {
     const made = [];
     for (const [key, emoji, name, topic] of LIST) {
       const existing = g.config.channels[key] && guild.channels.cache.get(g.config.channels[key]);
-      if (existing && existing.parentId === cat.id) continue;
+      if (existing && existing.parentId === cat.id) {
+        if (existing.topic !== topic) await existing.setTopic(topic).catch(() => {});
+        continue;
+      }
       const ch = await guild.channels.create({ name: `${emoji}${sep}${name}`, type: ChannelType.GuildText, parent: cat.id, topic, reason: 'Salons du bot' }).catch((e) => { console.warn(`[potes] salon ${name} :`, e.message); return null; });
       if (!ch) continue;
       g.config.channels[key] = ch.id;
       made.push(ch);
     }
     g.config.botChannelsV1 = true;
+    g.config.botChannelsV2 = true;
     db.save();
-    console.log(`🤖 [potes] ${guild.name} : catégorie BOT créée avec ${made.length} salons`);
+    console.log(`🤖 [potes] ${guild.name} : catégorie BOT, ${made.length} salon(s) ajouté(s)`);
     // Petit mot d'accueil dans chaque salon pour expliquer à quoi il sert
     for (const ch of made) ch.send({ content: `👋 Ce salon sert à : **${ch.topic}**` }).catch(() => {});
   }

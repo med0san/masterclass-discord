@@ -170,6 +170,8 @@ async function runGang(guild, id) {
     const part = Math.floor(loot / n);
     v.coins -= part * n;
     for (const m of h.crew) db.user(guild.id, m).coins += part;
+    db.guild(guild.id).lastGangs ??= {};
+    db.guild(guild.id).lastGangs[h.target] = { crew: [...h.crew], part, at: now };
     text = `💰💰 **COUP RÉUSSI !** (${Math.round(chance * 100)} %)\nLa bande dépouille <@${h.target}> de ${money(part * n)} : ${money(part)} chacun pour ${h.crew.map((u) => `<@${u}>`).join(' ')} 😈`;
     color = cfg.COLOR_OK;
   } else {
@@ -397,6 +399,30 @@ module.exports = [
       await i.reply({ content: `${t}`, embeds: [embed(gangText(gid, h), 0x2c3e50).setTitle('🥷 Vol en bande organisée')], components: gangRow(id), allowedMentions: { users: [t.id] } });
       h.messageId = (await i.fetchReply()).id;
       db.save();
+    },
+  },
+  {
+    data: new SlashCommandBuilder().setName('annulervol').setDescription('↩️ (Admin) Annuler le dernier vol en bande subi par quelqu\'un : la bande rend l\'argent')
+      .addUserOption((o) => o.setName('victime').setDescription('La victime').setRequired(true))
+      .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
+    execute(i) {
+      if (!isAdmin(i.member)) return i.reply({ embeds: [err('Réservé aux admins.')], flags: MessageFlags.Ephemeral });
+      const t = i.options.getUser('victime');
+      const g = db.guild(i.guild.id);
+      const last = g.lastGangs?.[t.id];
+      if (!last) return i.reply({ embeds: [err(`Aucun vol en bande récent contre ${t}.`)], flags: MessageFlags.Ephemeral, allowedMentions: { users: [] } });
+      let back = 0;
+      for (const m of last.crew) {
+        const u = db.user(i.guild.id, m);
+        const take = Math.min(u.coins, last.part);
+        u.coins -= take; back += take;
+      }
+      // si un voleur a déjà tout dépensé, le serveur complète
+      const missing = last.part * last.crew.length - back;
+      db.user(i.guild.id, t.id).coins += back + missing;
+      delete g.lastGangs[t.id];
+      db.save();
+      i.reply({ embeds: [ok(`↩️ Vol annulé : ${t} récupère ${money(back + missing)}. ${last.crew.map((u) => `<@${u}>`).join(' ')} rendent ${money(last.part)} chacun${missing ? ` (le serveur complète ${money(missing)} déjà dépensés)` : ''}.`)], allowedMentions: { users: [] } });
     },
   },
   {

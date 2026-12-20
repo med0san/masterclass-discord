@@ -29,9 +29,15 @@ buttons.afk = (i, args) => afk.handle(i, args);
 const CHANNEL_OF = {};
 for (const [key, names] of Object.entries({
   casino: ['coffre', 'gratter', 'roue', 'fusee', 'machine', 'blackjack', 'pileouface'],
-  economy: ['daily', 'travail', 'solde', 'donner', 'boutique', 'loterie', 'bourse', 'investir', 'alliance'],
+  economy: ['daily', 'travail', 'solde', 'donner', 'boutique'],
+  bank: ['alliance', 'investir'],
+  lottery: ['loterie'],
+  market: ['bourse'],
   heists: ['braquage', 'volbande', 'pari', 'vol', 'duel'],
   gacha: ['roll', 'collection', 'vendreperso', 'echangeperso'],
+  ranks: ['rang', 'classement', 'potes', 'duos', 'wrapped'],
+  fun: ['8ball', 'de', 'choix', 'tupreferes', 'pfc', 'note', 'ship', 'blague'],
+  gaming: ['lfg', 'equipes', 'quoijouer'],
   events: ['attaquer'],
 })) for (const n of names) CHANNEL_OF[n] = key;
 const commandBody = () => [...commands.values()].map((c) => c.data.toJSON());

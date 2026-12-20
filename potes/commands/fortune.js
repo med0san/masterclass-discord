@@ -643,7 +643,9 @@ module.exports.buttons = {
       if (cd) return i.reply({ content: `Fais-toi oublier encore ${cd} 🚓`, flags: MessageFlags.Ephemeral });
       h.crew.push(i.user.id);
       db.save();
-      await i.update({ embeds: [embed(gangText(gid, h), 0x2c3e50).setTitle('🥷 Vol en bande organisée')], components: gangRow(id), allowedMentions: { users: [] } });
+      await i.deferUpdate();
+      await i.message.edit({ embeds: [embed(gangText(gid, h), 0x2c3e50).setTitle('🥷 Vol en bande organisée')], components: gangRow(id), allowedMentions: { users: [] } }).catch(() => {});
+      await i.followUp({ content: `🥷 Tu es dans la bande ! (${h.crew.length}/${GANG.MAX})`, flags: MessageFlags.Ephemeral }).catch(() => {});
       if (h.crew.length >= GANG.MAX) runGang(i.guild, id).catch(() => {});
       return;
     }
@@ -654,7 +656,7 @@ module.exports.buttons = {
   },
   async braq(i, [action, id]) {
     const h = heistStore(i.guild.id)[id];
-    if (!h || h.done) return i.reply({ content: 'Ce braquage est terminé.', flags: MessageFlags.Ephemeral });
+    if (!h || h.done) return i.reply({ content: 'Ce braquage est terminé (ou le bot a redémarré entre-temps). Relance-le avec `/braquage` 🙏', flags: MessageFlags.Ephemeral });
     if (action === 'join') {
       if (h.crew.includes(i.user.id)) return i.reply({ content: 'Tu es déjà dans l\'équipe 🔫', flags: MessageFlags.Ephemeral });
       if (h.crew.length >= HEIST.MAX_P) return i.reply({ content: 'L\'équipe est complète.', flags: MessageFlags.Ephemeral });
@@ -662,7 +664,9 @@ module.exports.buttons = {
       if (u.coins < h.mise) return broke(i, h.mise, u.coins);
       h.crew.push(i.user.id);
       db.save();
-      await i.update({ embeds: [embed(heistText(h, i.guild.id), 0x2c3e50).setTitle('🏦 Braquage')], components: heistRow(id), allowedMentions: { users: [] } });
+      await i.deferUpdate(); // on répond à Discord tout de suite (sinon « échec de l'interaction » si le bot est lent)
+      await i.message.edit({ embeds: [embed(heistText(h, i.guild.id), 0x2c3e50).setTitle('🏦 Braquage')], components: heistRow(id), allowedMentions: { users: [] } }).catch(() => {});
+      await i.followUp({ content: `🔫 Tu es dans l'équipe ! (${h.crew.length}/${HEIST.MAX_P})`, flags: MessageFlags.Ephemeral }).catch(() => {});
       if (h.crew.length >= HEIST.MAX_P) runHeist(i.guild, id).catch(() => {});
       return;
     }

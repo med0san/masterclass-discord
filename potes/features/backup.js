@@ -27,6 +27,7 @@ const ADOPT_WINDOW = 15 * 60_000;
 const OTHER_ALIVE_MS = 150_000; // une sauvegarde d'un autre bot de moins de 2 min 30 = il tourne encore
 const MAX_WAIT_MS = 6 * 60_000;
 let live = false;
+let warnedTwin = false;
 let final = false;
 const isLive = () => live;
 
@@ -127,6 +128,18 @@ async function backupGuild(guild) {
         return;
       }
     } catch (e) { console.warn('[potes] sauvegarde : lecture impossible', e.message); }
+  }
+
+  // Un autre bot écrit des sauvegardes alors qu'on est actif : deux bots tournent avec le même token
+  if (latest && Date.now() - BOOT >= ADOPT_WINDOW && !warnedTwin) {
+    try {
+      const saved = await (await fetch(latest.attachments.first().url)).json();
+      if (saved?.instance && saved.instance !== INSTANCE && (saved.savedAt || 0) > (db.guild(guild.id).savedAt || 0) && !saved.final) {
+        warnedTwin = true;
+        console.warn('⚠️ [potes] un AUTRE bot Masterclass tourne en même temps (même token) !');
+        await ch.send('⚠️ **Deux bots Masterclass semblent tourner en même temps** (même token). Ça casse les boutons (braquages, claims…) et compte l\'XP en double. Vérifie sur Northflank qu\'il n\'y a qu\'une seule instance, et qu\'aucun autre service ou PC ne lance le bot.').catch(() => {});
+      }
+    } catch { /* tant pis */ }
   }
 
   const g = db.guild(guild.id);

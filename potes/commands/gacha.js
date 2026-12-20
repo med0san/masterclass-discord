@@ -263,6 +263,48 @@ module.exports = [
   },
 ];
 
+// ---------- 📖 Index de tous les persos ----------
+const PER_PAGE = 15;
+const RAR_KEYS = { all: null, leg: 'Légendaire', epi: 'Épique', rare: 'Rare', com: 'Commun' };
+function indexView(gid, viewerId, page, rar, q) {
+  const owners = gstore(gid).owners;
+  let list = (pool || []).slice().sort((a, b) => a.rank - b.rank);
+  if (RAR_KEYS[rar]) list = list.filter((c) => rarityOf(c.rank).name === RAR_KEYS[rar]);
+  if (q) list = list.filter((c) => c.name.toLowerCase().includes(q.toLowerCase()) || (c.series || '').toLowerCase().includes(q.toLowerCase()));
+  const pages = Math.max(1, Math.ceil(list.length / PER_PAGE));
+  page = Math.min(Math.max(0, page), pages - 1);
+  const owned = Object.keys(owners).length, mine = Object.values(owners).filter((u) => u === viewerId).length;
+  const lines = list.slice(page * PER_PAGE, page * PER_PAGE + PER_PAGE).map((c) => {
+    const o = owners[c.id];
+    return `\`#${String(c.rank).padStart(3)}\` ${rarityOf(c.rank).emoji} **${c.name}**${c.series ? ` · *${c.series}*` : ''} — ${o ? `💞 <@${o}>` : '✨ libre'}`;
+  });
+  const key = encodeURIComponent(q || '').slice(0, 40);
+  const btn = (id, label, emoji, disabled) => new ButtonBuilder().setCustomId(`gacha:idx:${id}:${rar}:${key}`).setLabel(label).setEmoji(emoji).setStyle(ButtonStyle.Secondary).setDisabled(disabled);
+  return {
+    embeds: [embed(
+      `📊 **${(pool || []).length}** persos • **${owned}** déjà pris • toi : **${mine}**\n${RAR_KEYS[rar] ? `Filtre : ${rarityOf(list[0]?.rank || 999).emoji} ${RAR_KEYS[rar]}\n` : ''}${q ? `Recherche : « ${q} »\n` : ''}\n${lines.join('\n') || '*Aucun perso ne correspond.*'}`,
+      cfg.COLOR
+    ).setTitle('📖 Index des persos').setFooter({ text: `Page ${page + 1} / ${pages} • /index rarete:… recherche:…` })],
+    components: [new ActionRowBuilder().addComponents(
+      btn(0, 'Début', '⏮️', page === 0), btn(page - 1, 'Précédent', '◀️', page === 0),
+      btn(page + 1, 'Suivant', '▶️', page >= pages - 1), btn(pages - 1, 'Fin', '⏭️', page >= pages - 1))],
+    allowedMentions: { users: [] },
+  };
+}
+module.exports.push({
+  data: new SlashCommandBuilder().setName('index').setDescription('📖 Tous les persos qu\'on peut roll, et à qui ils appartiennent')
+    .addStringOption((o) => o.setName('rarete').setDescription('Filtrer par rareté').addChoices(
+      { name: '💎 Légendaire', value: 'leg' }, { name: '🟣 Épique', value: 'epi' }, { name: '🔵 Rare', value: 'rare' }, { name: '⚪ Commun', value: 'com' }))
+    .addStringOption((o) => o.setName('recherche').setDescription('Un nom ou une série (ex. « one piece »)').setMaxLength(40)),
+  async execute(i) {
+    await i.deferReply();
+    try { await Promise.race([loadPool(), sleep(20_000).then(() => { throw new Error('long'); })]); } catch {
+      return i.editReply({ embeds: [err('La liste des persos se télécharge encore, réessaie dans une minute.')] });
+    }
+    i.editReply(indexView(i.guild.id, i.user.id, 0, i.options.getString('rarete') || 'all', i.options.getString('recherche') || ''));
+  },
+});
+
 module.exports.push({
   data: new SlashCommandBuilder().setName('prochainroll').setDescription('🎴 (Admin) Le prochain /roll, peu importe qui le lance, tombera sur ce perso')
     .addStringOption((o) => o.setName('perso').setDescription('Choisis dans la liste').setRequired(true).setAutocomplete(true))
@@ -287,8 +329,12 @@ module.exports.push({
 });
 
 module.exports.buttons = {
-  async gacha(i, [action, key]) {
+  async gacha(i, [action, key, rar, q]) {
     const gs = gstore(i.guild.id);
+    if (action === 'idx') {
+      await loadPool().catch(() => null);
+      return i.update(indexView(i.guild.id, i.user.id, +key || 0, rar || 'all', decodeURIComponent(q || '')));
+    }
     if (action === 'claim') {
       const roll = gs.rolls[key];
       await loadPool().catch(() => null);

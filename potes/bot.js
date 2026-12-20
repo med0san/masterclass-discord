@@ -34,7 +34,7 @@ for (const [key, names] of Object.entries({
   lottery: ['loterie'],
   market: ['bourse'],
   heists: ['braquage', 'volbande', 'pari', 'vol', 'duel', 'prime'],
-  gacha: ['roll', 'collection', 'vendreperso', 'echangeperso'],
+  gacha: ['roll', 'collection', 'vendreperso', 'echangeperso', 'index'],
   ranks: ['rang', 'classement', 'potes', 'duos', 'wrapped'],
   fun: ['8ball', 'de', 'choix', 'tupreferes', 'pfc', 'note', 'ship', 'blague', 'sondage'],
   birthdays: ['anniv'],

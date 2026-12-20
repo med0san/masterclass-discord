@@ -16,7 +16,7 @@ const LIST = [
   ['market', '📈', 'bourse', '/bourse • achète les actions de tes potes'],
   ['casino', '🎰', 'casino', '/coffre • /gratter • /roue • /fusee • /machine • /blackjack • /pileouface'],
   ['heists', '🏦', 'braquages', '/braquage • /volbande • /pari • /vol • /duel • /prime'],
-  ['gacha', '🎴', 'roll-anime', '/roll • /collection • /vendreperso • /echangeperso'],
+  ['gacha', '🎴', 'roll-anime', '/roll • /index • /collection • /vendreperso • /echangeperso'],
   ['fun', '😂', 'fun', '/8ball • /de • /choix • /tupreferes • /pfc • /note • /ship • /blague'],
   ['gaming', '🎮', 'gaming', '/lfg • /equipes • /quoijouer'],
   ['counting', '🔢', 'compteur', 'On compte 1, 2, 3… chacun son tour. Une erreur = retour à 0 !'],

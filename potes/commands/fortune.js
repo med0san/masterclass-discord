@@ -25,7 +25,8 @@ const SCRATCH = { PRICE: 200, CD: 3 * MIN };
 const SYMBOLS = [ // [symbole, gain si 3 identiques, probabilité de gagner avec]
   ['💎', 20000, 0.003], ['7️⃣', 5000, 0.012], ['🍒', 1000, 0.05], ['🍋', 400, 0.12], ['⭐', 200, 0.15],
 ];
-const scratches = new Map();
+// Tickets en cours, gardés dans les données (survivent à un redémarrage), effacés au bout de 24 h
+const scratchStore = (gid) => { const g = db.guild(gid); g.scratches ??= {}; for (const [k, s] of Object.entries(g.scratches)) if (Date.now() - (s.at || 0) > 86_400_000) delete g.scratches[k]; return g.scratches; };
 function makeGrid() {
   let r = Math.random(), win = null;
   for (const s of SYMBOLS) { r -= s[2]; if (r < 0) { win = s; break; } }
@@ -153,12 +154,12 @@ module.exports = [
       if (left) return i.reply({ embeds: [err(`Prochain ticket dans ${left}.`)], flags: MessageFlags.Ephemeral });
       if (u.coins < SCRATCH.PRICE) return broke(i, SCRATCH.PRICE, u.coins);
       u.lastScratch = Date.now();
-      const s = { ...makeGrid(), revealed: Array(9).fill(false), user: i.user.id, done: false };
+      const s = { ...makeGrid(), revealed: Array(9).fill(false), user: i.user.id, done: false, at: Date.now() };
       u.coins += s.prize - SCRATCH.PRICE; // payé tout de suite (rien n'est perdu si le bot redémarre)
       db.save();
       const id = id6();
-      scratches.set(id, s);
-      setTimeout(() => scratches.delete(id), 30 * MIN);
+      scratchStore(i.guild.id)[id] = s;
+      db.save();
       await i.reply({ embeds: [scratchEmbed(s, i.user)], components: scratchRows(id, s) });
     },
   },
@@ -316,11 +317,13 @@ module.exports = [
 module.exports.buttons = {
   ...events.buttons,
   async grat(i, [id, k]) {
-    const s = scratches.get(id);
-    if (!s) return i.reply({ content: 'Ce ticket a expiré.', flags: MessageFlags.Ephemeral });
+    const store = scratchStore(i.guild.id);
+    const s = store[id];
+    if (!s) return i.reply({ content: 'Ce ticket a expiré (plus de 24 h). Ton gain avait déjà été crédité à l\'achat.', flags: MessageFlags.Ephemeral });
     if (i.user.id !== s.user) return i.reply({ content: 'Ce n\'est pas ton ticket 😉', flags: MessageFlags.Ephemeral });
     if (k === 'all') s.revealed.fill(true); else s.revealed[+k] = true;
-    if (s.revealed.every(Boolean)) { s.done = true; scratches.delete(id); }
+    if (s.revealed.every(Boolean)) { s.done = true; delete store[id]; }
+    db.save();
     await i.update({ embeds: [scratchEmbed(s, i.user)], components: scratchRows(id, s), allowedMentions: { users: [] } });
   },
   async pari(i, [action, id, who]) {

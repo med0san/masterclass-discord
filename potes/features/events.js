@@ -14,8 +14,9 @@ const HOURS = [11, 23]; // entre 11h et 23h
 const BOSS = { MINUTES: 60, LOOT: 20000, LAST_HIT: 2000, HP_PER_MEMBER: 1500, MIN_HP: 6000, COOLDOWN_S: 30 };
 const QUESTION_MINUTES = 3;
 
-const live = new Map(); // guildId → { drop, boss, question }
-const L = (gid) => { if (!live.has(gid)) live.set(gid, {}); return live.get(gid); };
+// État en cours (drop, boss, question) gardé dans les données : il survit à un redémarrage du bot
+const L = (gid) => { const g = db.guild(gid); g.live ??= {}; return g.live; };
+const live = { get: (gid) => L(gid) };
 const eventChannel = (guild) => channelByKey(guild, 'general') || channelByKey(guild, 'announces') || guild.systemChannel;
 
 function parisNow() {
@@ -32,7 +33,7 @@ async function startDrop(guild, amount = pick([1000, 1500, 2000, 3000, 3000, 500
     embeds: [embed(`💰 Un coffre de ${money(amount)} vient de tomber !\nLe premier qui clique le garde.`, cfg.COLOR_GOLD).setTitle('🎁 Drop de pièces')],
     components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('ev:drop').setLabel('Attraper !').setEmoji('🫳').setStyle(ButtonStyle.Success))],
   }).catch(() => null);
-  if (msg) L(guild.id).drop = { messageId: msg.id, amount, taken: false };
+  if (msg) { L(guild.id).drop = { messageId: msg.id, amount, taken: false }; db.save(); }
   return msg;
 }
 
@@ -62,6 +63,7 @@ const BOSSES = [
   ['🧟 Le Zombie AFK', 'Il dort en vocal depuis 3 jours.'],
   ['👾 Le Boss Final du Wi-Fi', 'Il coupe la connexion au pire moment.'],
 ];
+const refreshing = new Set();
 const hpBar = (hp, max) => { const n = Math.round((hp / max) * 15); return '🟥'.repeat(n) + '⬛'.repeat(15 - n); };
 function bossEmbed(b, end) {
   const topDmg = Object.entries(b.dmg).sort((a, c) => c[1] - a[1]).slice(0, 5).map(([id, d], i) => `${['🥇', '🥈', '🥉', '4.', '5.'][i]} <@${id}> — ${fmt(d)}`).join('\n') || '*personne n\'a encore tapé*';
@@ -84,6 +86,7 @@ async function startBoss(guild) {
   if (!msg) return null;
   b.messageId = msg.id;
   L(guild.id).boss = b;
+  db.save();
   return b;
 }
 async function refreshBoss(guild, end) {
@@ -135,7 +138,8 @@ async function attack(i) {
   b.dmg[i.user.id] = (b.dmg[i.user.id] || 0) + dmg;
   await i.reply({ content: `${crit ? '💥 **CRITIQUE !** ' : '⚔️ '}Tu infliges **${fmt(dmg)}** dégâts${inVoice ? ' (bonus vocal +25 %)' : ''} • Total : ${fmt(b.dmg[i.user.id])}`, flags: MessageFlags.Ephemeral });
   if (b.hp <= 0) return endBoss(i.guild, i.user.id);
-  if (!b.refreshing) { b.refreshing = true; setTimeout(() => { b.refreshing = false; refreshBoss(i.guild); }, 3000); }
+  db.save();
+  if (!refreshing.has(i.guild.id)) { refreshing.add(i.guild.id); setTimeout(() => { refreshing.delete(i.guild.id); refreshBoss(i.guild); }, 3000); }
 }
 
 // ---------- 🧠 Question éclair ----------
@@ -176,13 +180,9 @@ async function startQuestion(guild, prize = pick([1000, 1500, 2000, 3000, 5000])
   const { q, answers } = makeQuestion();
   const msg = await ch.send({ embeds: [embed(`${q}\n\nPremier qui répond juste dans ce salon gagne ${money(prize)} ! ⏰ ${QUESTION_MINUTES} min`, 0x3498db).setTitle('🧠 Question éclair')] }).catch(() => null);
   if (!msg) return null;
-  const qu = { channelId: ch.id, answers: answers.map(norm), prize, q };
+  const qu = { channelId: ch.id, answers: answers.map(norm), shown: answers[0], prize, q, until: Date.now() + QUESTION_MINUTES * 60_000 };
   L(guild.id).question = qu;
-  setTimeout(() => {
-    if (L(guild.id).question !== qu) return;
-    L(guild.id).question = null;
-    ch.send({ embeds: [embed(`⏰ Temps écoulé ! La réponse était **${answers[0]}**.`, 0x95a5a6)] }).catch(() => {});
-  }, QUESTION_MINUTES * 60_000);
+  db.save();
   return qu;
 }
 // Appelé pour chaque message : true si c'était la bonne réponse
@@ -239,6 +239,12 @@ async function tick(client) {
     }
     const b = L(guild.id).boss;
     if (b && Date.now() > b.until) await endBoss(guild, null);
+    const qu = L(guild.id).question;
+    if (qu && Date.now() > qu.until) {
+      L(guild.id).question = null;
+      db.save();
+      guild.channels.cache.get(qu.channelId)?.send({ embeds: [embed(`⏰ Temps écoulé ! La réponse était **${qu.shown}**.`, 0x95a5a6)] }).catch(() => {});
+    }
   }
 }
 function start(client) {

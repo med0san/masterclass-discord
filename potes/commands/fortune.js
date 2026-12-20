@@ -159,9 +159,9 @@ function investStatus(u) {
 // ---------- 🚀 La fusée ----------
 // Le multiplicateur monte (×1,00 → ×2 → ×10…) et la fusée explose à un moment au hasard.
 // Encaisse avant l'explosion ! Option auto : encaisse tout seul à la valeur choisie.
-// Fusée difficile : en moyenne on récupère 70 % de sa mise.
-// ×2 atteint environ 1 fois sur 3, ×10 environ 1 fois sur 15, et 30 % des fusées explosent tout de suite.
-const ROCKET = { RATE: 0.08, EDGE: 0.3, MAX: 100, TICK: 1500 };
+// Fusée très dure : en moyenne on récupère 50 % de sa mise.
+// ×2 atteint 1 fois sur 4, ×10 1 fois sur 20, et la moitié des fusées explosent tout de suite.
+const ROCKET = { RATE: 0.08, EDGE: 0.5, MAX: 100, TICK: 1500 };
 function rocketCrash() {
   return Math.min(ROCKET.MAX, Math.max(1, Math.floor((100 * (1 - ROCKET.EDGE)) / (1 - Math.random())) / 100));
 }

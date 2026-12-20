@@ -13,11 +13,11 @@ const timers = new Map();
 
 const humansIn = (ch) => ch.members.filter((m) => !m.user.bot && !afk.isDeaf(m.voice)).size;
 
-// Le vocal à écouter : celui avec le plus de monde (même 1 seule personne), hors salon AFK et « Crée ton vocal »
+// Le vocal à écouter : celui avec le plus de monde (au moins 2 : seul, on n'a pas besoin de parler), hors salon AFK et « Crée ton vocal »
 function bestChannel(guild) {
   const conf = db.guild(guild.id).config.channels || {};
   const skip = new Set([conf.voiceHub, conf.voiceAfk, guild.afkChannelId].filter(Boolean));
-  let best = null, n = 0;
+  let best = null, n = 1;
   for (const ch of guild.channels.cache.values()) {
     if (ch.type !== ChannelType.GuildVoice || skip.has(ch.id)) continue;
     if (!ch.joinable) continue;

@@ -70,7 +70,7 @@ module.exports = [
       const v = target.voice;
       if (v?.channelId) {
         const status = afk.isDeaf(v) ? '😴 En sourdine : pas compté'
-          : afk.isAfk(target) ? `😴 Compté AFK (pas parlé depuis ${cfg.AFK_SILENCE_MIN} min)`
+          : afk.isAfk(target) ? `😴 Compté AFK (pas parlé depuis ${cfg.AFK_SILENCE_MIN} min alors que d'autres sont là)`
           : listen.listening(interaction.guild.id, v.channelId) ? '✅ Compté (le bot écoute ce vocal 👂)'
           : '✅ Compté';
         e.addFields({ name: `🔊 En ce moment dans ${v.channel}`, value: status });

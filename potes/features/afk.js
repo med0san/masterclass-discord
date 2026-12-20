@@ -1,10 +1,10 @@
 // 😴 Détection AFK en vocal : les absents ne gagnent ni XP vocal, ni minutes, ni temps /potes.
 //   1. En sourdine (casque coupé) → AFK.
-//   2. Dans le vocal écouté par le bot (voir listen.js) : personne qui n'a pas parlé depuis
+//   2. Seul dans un vocal : toujours compté (sauf sourdine).
+//   3. À plusieurs dans le vocal écouté par le bot (voir listen.js) : personne qui n'a pas parlé depuis
 //      AFK_SILENCE_MIN minutes, sans caméra ni partage d'écran et sans autre activité → AFK.
 //      Dès qu'elle reparle (ou écrit, ou touche à son micro…), elle compte de nouveau.
-//   3. Dans un vocal que le bot n'écoute pas : à plusieurs, seule la sourdine compte ; seul, il faut
-//      avoir fait quelque chose (écrit, touché à son micro…) dans les AFK_SILENCE_MIN dernières minutes.
+//   4. À plusieurs dans un vocal que le bot n'écoute pas : seule la sourdine compte.
 const { MessageFlags } = require('discord.js');
 const cfg = require('../config');
 
@@ -45,11 +45,12 @@ function isAfk(member, now = Date.now()) {
   if (isDeaf(v)) return true;
   const listen = require('./listen'); // chargé ici pour éviter une boucle entre les deux fichiers
   if (v.selfVideo || v.streaming) return false;
-  const silent = now - get(member).lastActive >= cfg.AFK_SILENCE_MIN * MIN;
-  if (listen.listening(member.guild.id, v.channelId)) return silent;
-  // Vocal non écouté : à plusieurs on fait confiance, seul il faut un signe de vie récent
-  const others = v.channel ? v.channel.members.filter((m) => !m.user.bot && m.id !== member.id && !isDeaf(m.voice)).size : 1;
-  return others === 0 && silent;
+  // Seul dans un vocal : on peut être là sans parler (jeu, musique…), donc ça compte
+  const others = v.channel ? v.channel.members.filter((m) => !m.user.bot && m.id !== member.id && !isDeaf(m.voice)).size : 0;
+  if (others === 0) return false;
+  // À plusieurs, dans le vocal écouté par le bot : celui qui ne parle plus depuis longtemps est AFK
+  if (!listen.listening(member.guild.id, v.channelId)) return false;
+  return now - get(member).lastActive >= cfg.AFK_SILENCE_MIN * MIN;
 }
 
 // Anciens boutons « Je suis là ! » encore affichés : on les fait simplement disparaître

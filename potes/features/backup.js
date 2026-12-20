@@ -1,6 +1,6 @@
 // 💾 Sauvegarde des données du bot DANS Discord, pour qu'un redéploiement n'efface plus rien.
 // L'hébergeur efface les fichiers du conteneur à chaque mise à jour du code. Donc :
-//   - toutes les 2 min (et à l'arrêt), les données du serveur sont envoyées en fichier
+//   - toutes les minutes (et à l'arrêt), les données du serveur sont envoyées en fichier
 //     dans un salon privé « sauvegarde-bot » (un seul message, modifié à chaque fois) ;
 //   - une copie du jour est gardée en plus (les 7 derniers jours) en cas de pépin ;
 //   - au démarrage, si la sauvegarde est plus récente que les données locales, on la recharge.
@@ -8,13 +8,19 @@ const { ChannelType, PermissionFlagsBits, AttachmentBuilder } = require('discord
 const db = require('../db');
 
 const TOPIC = 'potes:sauvegarde — fichier de sauvegarde du bot, ne pas supprimer ni écrire ici';
-const EVERY_MS = 2 * 60_000;
+const EVERY_MS = 60_000;
 const KEEP_DAILY = 7;
 const LATEST = '💾 Sauvegarde (dernière)';
 const DAILY = '🗓️ Copie du';
 
 let client = null;
 let current = null;
+// Pendant un redéploiement, l'ancien et le nouveau bot tournent quelques instants en même temps.
+// Chaque bot a son identifiant : si l'ancien écrit une sauvegarde plus récente juste avant de s'arrêter,
+// le nouveau la reprend au lieu de l'écraser (sinon ce qui s'est passé pendant ce moment est perdu).
+const INSTANCE = Math.random().toString(36).slice(2, 10);
+const BOOT = Date.now();
+const ADOPT_WINDOW = 15 * 60_000;
 
 async function findChannel(guild, create) {
   let ch = guild.channels.cache.find((c) => c.type === ChannelType.GuildText && c.topic?.startsWith('potes:sauvegarde'));
@@ -63,13 +69,26 @@ async function restore(guild) {
 async function backupGuild(guild) {
   const ch = await findChannel(guild, true);
   if (!ch) return;
+  const msgs = await botMessages(ch, guild.members.me.id);
+  const latest = msgs.find((m) => m.content.startsWith(LATEST));
+
+  // Juste après un démarrage : l'ancien bot a-t-il sauvegardé plus récent que nous ? Alors on le reprend.
+  if (latest && Date.now() - BOOT < ADOPT_WINDOW) {
+    try {
+      const saved = await (await fetch(latest.attachments.first().url)).json();
+      if (saved?.instance && saved.instance !== INSTANCE && (saved.savedAt || 0) > (db.guild(guild.id).savedAt || 0)) {
+        db.replaceGuild(guild.id, { ...saved.data, savedAt: saved.savedAt });
+        db.save();
+        console.log(`💾 [potes] ${guild.name} : reprise de la dernière sauvegarde de l'ancien bot (${new Date(saved.savedAt).toISOString()})`);
+        return;
+      }
+    } catch (e) { console.warn('[potes] sauvegarde : lecture impossible', e.message); }
+  }
+
   const g = db.guild(guild.id);
   const savedAt = Date.now();
   g.savedAt = savedAt;
-  const file = () => new AttachmentBuilder(Buffer.from(JSON.stringify({ guildId: guild.id, savedAt, data: g })), { name: `potes-${guild.id}.json` });
-  const msgs = await botMessages(ch, guild.members.me.id);
-
-  const latest = msgs.find((m) => m.content.startsWith(LATEST));
+  const file = () => new AttachmentBuilder(Buffer.from(JSON.stringify({ guildId: guild.id, instance: INSTANCE, savedAt, data: g })), { name: `potes-${guild.id}.json` });
   const content = `${LATEST} — <t:${Math.floor(savedAt / 1000)}:R>`;
   if (latest) await latest.edit({ content, files: [file()], attachments: [] });
   else await ch.send({ content, files: [file()] });

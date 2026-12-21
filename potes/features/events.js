@@ -8,6 +8,7 @@ const cfg = require('../config');
 const db = require('../db');
 const { embed, channelByKey, money, fmt, rand, pick } = require('../utils');
 const afk = require('./afk');
+const { homeGuilds, isHome } = require('../home');
 
 const PLAN = { drop: 2, pluie: 1, boss: 1, question: 2 }; // combien par jour
 const HOURS = [11, 23]; // entre 11h et 23h
@@ -229,7 +230,7 @@ function planDay(g, date) {
 const RUN = { drop: startDrop, pluie: startRain, boss: startBoss, question: startQuestion };
 async function tick(client) {
   const now = parisNow();
-  for (const guild of client.guilds.cache.values()) {
+  for (const guild of homeGuilds(client)) {
     const g = db.guild(guild.id);
     if (g.events?.date !== now.date) planDay(g, now.date);
     for (const ev of g.events.list) {
@@ -253,7 +254,7 @@ function start(client) {
   setInterval(() => tick(client).catch((e) => console.error('[potes] événements', e)), 30_000);
   // 🔥 Méga drop unique demandé (une seule fois par serveur), 1 min après le démarrage
   setTimeout(() => {
-    for (const guild of client.guilds.cache.values()) {
+    for (const guild of homeGuilds(client)) {
       const g = db.guild(guild.id);
       if (g.config.megaDropV1) continue;
       g.config.megaDropV1 = true;

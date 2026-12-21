@@ -4,6 +4,7 @@
 // 3) harmonise les noms des salons texte DÉJÀ EXISTANTS au même style : emoji + séparateur du serveur + nom
 const { ChannelType } = require('discord.js');
 const db = require('../db');
+const { homeGuilds, isHome } = require('../home');
 
 // Fenêtre où l'ancien /setup a créé ses salons (18/12/2026, 18h–19h30 heure de Paris)
 const FROM = Date.UTC(2026, 11, 18, 17, 0, 0);
@@ -30,7 +31,7 @@ const KEYWORDS = [
 const pickEmoji = (base) => (KEYWORDS.find(([re]) => re.test(base.toLowerCase())) || [null, '📌'])[1];
 
 async function run(client) {
-  for (const guild of client.guilds.cache.values()) {
+  for (const guild of homeGuilds(client)) {
     const g = db.guild(guild.id);
     const all = [...guild.channels.cache.values()];
     const setupText = all.filter((c) => c.type === ChannelType.GuildText && madeBySetup(c) && SETUP_BASES.includes(baseOf(c.name)));

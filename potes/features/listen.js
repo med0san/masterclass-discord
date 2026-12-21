@@ -4,6 +4,7 @@
 const { ChannelType } = require('discord.js');
 const db = require('../db');
 const afk = require('./afk');
+const { homeGuilds, isHome } = require('../home');
 
 let voice = null;
 try { voice = require('@discordjs/voice'); } catch (e) { console.warn('⚠ [potes] @discordjs/voice absent : le bot ne pourra pas écouter qui parle.', e.message); }
@@ -80,8 +81,8 @@ function schedule(guild) {
 
 function start(client) {
   if (!voice) return;
-  for (const g of client.guilds.cache.values()) schedule(g);
-  setInterval(() => { for (const g of client.guilds.cache.values()) update(g).catch(() => {}); }, 60_000);
+  for (const g of homeGuilds(client)) schedule(g);
+  setInterval(() => { for (const g of homeGuilds(client)) update(g).catch(() => {}); }, 60_000);
 }
 
 function onVoiceUpdate(oldState, newState) {

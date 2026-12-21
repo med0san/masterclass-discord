@@ -16,6 +16,7 @@ const timers = require('./features/timers');
 const cleanupSetup = require('./features/cleanup');
 const { ChannelType } = require('discord.js');
 const db = require('./db');
+const { homeGuilds, isHome } = require('./home');
 
 const commands = new Map();
 const buttons = {};
@@ -71,18 +72,21 @@ function makeClient(privileged) {
     console.log(`✅ [potes] Connecté en tant que ${c.user.tag} sur ${c.guilds.cache.size} serveur(s)`);
     // D'abord : recharger les données sauvegardées dans Discord (le conteneur repart de zéro à chaque déploiement)
     const hadBackup = {};
-    for (const g of c.guilds.cache.values()) {
+    for (const g of homeGuilds(c)) {
       try { hadBackup[g.id] = await backup.restore(g); } catch (e) { console.error(`[potes] restauration ${g.name}`, e); }
     }
     // Pendant un redéploiement : on attend que l'ancien bot passe la main (jamais deux bots actifs)
     await backup.waitLive(c);
-    for (const g of c.guilds.cache.values()) if (!hadBackup[g.id]) await recover.run(g, c).catch((e) => console.error('[potes] récupération', e));
+    for (const g of homeGuilds(c)) if (!hadBackup[g.id]) await recover.run(g, c).catch((e) => console.error('[potes] récupération', e));
     backup.start(c);
     backup.backupAll();
     const body = commandBody();
     try {
       await c.application.commands.set([]); // retire les anciennes commandes globales
-      for (const g of c.guilds.cache.values()) await g.commands.set(body).catch((e) => console.warn(`[potes] commandes sur ${g.name} :`, e.message));
+      for (const g of homeGuilds(c)) await g.commands.set(body).catch((e) => console.warn(`[potes] commandes sur ${g.name} :`, e.message));
+      // Les autres serveurs (ex. Masterclass Maths) : aucune commande du bot des potes
+      for (const g of c.guilds.cache.values()) if (!isHome(g)) await g.commands.set([]).catch(() => {});
+      console.log(`🏠 [potes] Serveur(s) des potes : ${homeGuilds(c).map((g) => g.name).join(', ') || 'aucun'}`);
       console.log(`✅ [potes] ${body.length} commandes installées sur chaque serveur`);
     } catch (e) { console.error('❌ [potes] commandes :', e.message); }
 
@@ -112,6 +116,7 @@ function makeClient(privileged) {
   // Nouveau serveur → les commandes y sont installées tout de suite
   // Nouveau serveur → commandes installées + salon « Crée ton vocal » créé tout seul
   c.on(Events.GuildCreate, async (g) => {
+    if (!isHome(g)) return;
     await g.commands.set(commandBody()).catch(() => {});
     const conf = db.guild(g.id).config;
     conf.channels ??= {};
@@ -122,6 +127,7 @@ function makeClient(privileged) {
   });
 
   c.on(Events.InteractionCreate, async (interaction) => {
+    if (interaction.guild && !isHome(interaction.guild)) return;
     if (!backup.isLive()) return; // l'autre bot (en cours de remplacement) s'en occupe
     // Menus déroulants des commandes (ex. choisir un perso)
     if (interaction.isAutocomplete()) {
@@ -155,6 +161,7 @@ function makeClient(privileged) {
   });
 
   c.on(Events.MessageCreate, async (message) => {
+    if (message.guild && !isHome(message.guild)) return;
     if (!backup.isLive() || !message.guild || message.author.bot || !message.member) return;
     afk.markActive(message.member);
     try {
@@ -164,12 +171,13 @@ function makeClient(privileged) {
     } catch (e) { console.error('[potes] message', e); }
   });
   c.on(Events.VoiceStateUpdate, (o, n) => {
+    if (!isHome(n.guild)) return;
     if (!backup.isLive()) return;
     try { afk.onVoiceUpdate(o, n); listen.onVoiceUpdate(o, n); } catch (e) { console.error('[potes] afk', e); }
     tempvoice.onVoiceUpdate(o, n).catch((e) => console.error('[potes] voice', e));
   });
-  c.on(Events.GuildMemberAdd, (m) => backup.isLive() && welcome.onJoin(m).catch(() => {}));
-  c.on(Events.GuildMemberRemove, (m) => backup.isLive() && welcome.onLeave(m).catch(() => {}));
+  c.on(Events.GuildMemberAdd, (m) => backup.isLive() && isHome(m.guild) && welcome.onJoin(m).catch(() => {}));
+  c.on(Events.GuildMemberRemove, (m) => backup.isLive() && isHome(m.guild) && welcome.onLeave(m).catch(() => {}));
   return c;
 }
 

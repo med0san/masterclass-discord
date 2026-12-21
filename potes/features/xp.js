@@ -2,6 +2,7 @@ const cfg = require('../config');
 const db = require('../db');
 const afk = require('./afk');
 const { levelInfo, rand, embed, channelByKey, money } = require('../utils');
+const { homeGuilds, isHome } = require('../home');
 
 const LEVEL_UP_LINES = [
   '{u} vient de passer **niveau {l}** ! 🔥',
@@ -66,7 +67,7 @@ async function onMessage(message) {
 // Le temps « ensemble » (/potes, /duos) ne compte qu'à partir de 2 présents.
 async function voiceTick(client) {
   const now = Date.now();
-  for (const guild of client.guilds.cache.values()) {
+  for (const guild of homeGuilds(client)) {
     const afkId = db.guild(guild.id).config.channels?.voiceAfk || guild.afkChannelId;
     for (const ch of guild.channels.cache.values()) {
       if (!ch.isVoiceBased() || ch.id === afkId) continue;

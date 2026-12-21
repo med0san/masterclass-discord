@@ -4,6 +4,7 @@
 const cfg = require('../config');
 const db = require('../db');
 const { embed, channelByKey, money, fmt } = require('../utils');
+const { homeGuilds, isHome } = require('../home');
 
 const DRAW_HOUR = 20; // résultats de la semaine (dimanche)
 const LOTTERY_DAY = 'Mon'; // tirage de la loterie : lundi…
@@ -111,7 +112,7 @@ function wrappedMember(guild, member, year) {
 // ---------- Horloge ----------
 async function tick(client) {
   const now = parisNow();
-  for (const guild of client.guilds.cache.values()) {
+  for (const guild of homeGuilds(client)) {
     const g = db.guild(guild.id);
     const ch = announceChannel(guild);
 

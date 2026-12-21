@@ -2,6 +2,7 @@
 const cfg = require('../config');
 const db = require('../db');
 const { embed, channelByKey, money } = require('../utils');
+const { homeGuilds, isHome } = require('../home');
 
 function parisNow() {
   const parts = new Intl.DateTimeFormat('fr-FR', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hour12: false }).formatToParts(new Date());
@@ -13,7 +14,7 @@ async function checkBirthdays(client) {
   const now = parisNow();
   if (now.h < 9) return;
   const today = `${now.y}-${now.m}-${now.d}`;
-  for (const guild of client.guilds.cache.values()) {
+  for (const guild of homeGuilds(client)) {
     const g = db.guild(guild.id);
     if (g.config.lastBirthdayCheck === today) continue;
     g.config.lastBirthdayCheck = today;
@@ -50,7 +51,7 @@ function scheduleReminder(client, guildId, r) {
 }
 
 function start(client) {
-  for (const guild of client.guilds.cache.values()) {
+  for (const guild of homeGuilds(client)) {
     for (const r of db.guild(guild.id).reminders || []) scheduleReminder(client, guild.id, r);
   }
   checkBirthdays(client);

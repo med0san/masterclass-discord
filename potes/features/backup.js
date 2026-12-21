@@ -6,6 +6,7 @@
 //   - au démarrage, si la sauvegarde est plus récente que les données locales, on la recharge.
 const { ChannelType, PermissionFlagsBits, AttachmentBuilder } = require('discord.js');
 const db = require('../db');
+const { homeGuilds, isHome } = require('../home');
 
 const TOPIC = 'potes:sauvegarde — fichier de sauvegarde du bot, ne pas supprimer ni écrire ici';
 const EVERY_MS = 60_000;
@@ -50,7 +51,7 @@ async function waitLive(c) {
   const t0 = Date.now();
   for (;;) {
     let busy = false;
-    for (const guild of c.guilds.cache.values()) {
+    for (const guild of homeGuilds(c)) {
       const saved = await readLatest(guild);
       const other = saved && saved.instance && saved.instance !== INSTANCE;
       if (other && !saved.final && Date.now() - (saved.savedAt || 0) < OTHER_ALIVE_MS) busy = true;
@@ -61,7 +62,7 @@ async function waitLive(c) {
     await new Promise((r) => setTimeout(r, 3_000)); // on regarde souvent : la passation doit être la plus courte possible
   }
   // dernière reprise au cas où sa sauvegarde finale vient d'arriver
-  for (const guild of c.guilds.cache.values()) adopt(guild, await readLatest(guild));
+  for (const guild of homeGuilds(c)) adopt(guild, await readLatest(guild));
   live = true;
   console.log(`▶️ [potes] bot actif (après ${Math.round((Date.now() - t0) / 1000)} s d'attente)`);
 }
@@ -164,7 +165,7 @@ function backupAll() {
   if (!client?.isReady()) return Promise.resolve();
   if (current) return current; // une sauvegarde est déjà en cours : on attend celle-là
   current = (async () => {
-    for (const guild of client.guilds.cache.values()) await backupGuild(guild).catch((e) => console.error(`[potes] sauvegarde ${guild.name} :`, e.message));
+    for (const guild of homeGuilds(client)) await backupGuild(guild).catch((e) => console.error(`[potes] sauvegarde ${guild.name} :`, e.message));
   })().finally(() => { current = null; });
   return current;
 }

@@ -5,6 +5,7 @@ const db = require('../db');
 const { embed, ok, err, money, fmt, rand, isAdmin, cooldownLeft } = require('../utils');
 const events = require('../features/events');
 const alliance = require('../features/alliance');
+const { homeGuilds, isHome } = require('../home');
 
 const MIN = 60_000, DAY = 86_400_000;
 const id6 = () => Math.random().toString(36).slice(2, 8);
@@ -541,7 +542,7 @@ module.exports = [
 // Toutes les 15 s : lance les braquages dont le temps d'attente est écoulé
 module.exports._rocketCrash = rocketCrash;
 module.exports.tick = async (client) => {
-  for (const guild of client.guilds.cache.values()) {
+  for (const guild of homeGuilds(client)) {
     for (const [id, h] of Object.entries(heistStore(guild.id))) if (Date.now() >= h.until) await runHeist(guild, id).catch(() => {});
     for (const [id, h] of Object.entries(gangStore(guild.id))) if (Date.now() >= h.until) await runGang(guild, id).catch(() => {});
     // Fusées en vol après un redémarrage du bot (leur animation s'est arrêtée)

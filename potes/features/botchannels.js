@@ -2,6 +2,7 @@
 // et branche chaque fonction du bot sur son salon (modifiable ensuite avec /config salon).
 const { ChannelType } = require('discord.js');
 const db = require('../db');
+const { homeGuilds, isHome } = require('../home');
 
 const CATEGORY = '🤖-BOT';
 const LIST = [
@@ -39,7 +40,7 @@ function serverSep(guild) {
 }
 
 async function run(client) {
-  for (const guild of client.guilds.cache.values()) {
+  for (const guild of homeGuilds(client)) {
     const g = db.guild(guild.id);
     if (g.config.botChannelsV3) continue; // V3 : ajoute les salons qui manquent (idées…)
     g.config.channels ??= {};

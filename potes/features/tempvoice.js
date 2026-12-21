@@ -7,6 +7,7 @@ const {
 const cfg = require('../config');
 const db = require('../db');
 const { embed, ok, err } = require('../utils');
+const { homeGuilds, isHome } = require('../home');
 
 const OWNER_PERMS = [PermissionFlagsBits.ManageChannels, PermissionFlagsBits.MoveMembers, PermissionFlagsBits.Connect, PermissionFlagsBits.ViewChannel];
 
@@ -141,7 +142,7 @@ async function onVoiceUpdate(oldState, newState) {
 
 // Au démarrage : nettoie les vocaux perso restés vides
 async function cleanup(client) {
-  for (const guild of client.guilds.cache.values()) {
+  for (const guild of homeGuilds(client)) {
     const g = db.guild(guild.id);
     for (const id of Object.keys(g.tempVoices)) {
       const ch = guild.channels.cache.get(id);

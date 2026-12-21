@@ -58,7 +58,7 @@ async function waitLive(c) {
     }
     if (!busy || Date.now() - t0 > MAX_WAIT_MS) break;
     console.log('⏳ [potes] l\'ancien bot tourne encore, on attend qu\'il passe la main…');
-    await new Promise((r) => setTimeout(r, 10_000));
+    await new Promise((r) => setTimeout(r, 3_000)); // on regarde souvent : la passation doit être la plus courte possible
   }
   // dernière reprise au cas où sa sauvegarde finale vient d'arriver
   for (const guild of c.guilds.cache.values()) adopt(guild, await readLatest(guild));

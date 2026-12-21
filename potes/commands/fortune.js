@@ -678,3 +678,5 @@ module.exports.buttons = {
     runHeist(i.guild, id).catch(() => {});
   },
 };
+// Pour /taux : les vrais réglages, pour que les taux affichés suivent toujours le code
+module.exports._rates = { CHEST, CHEST_TABLE, SCRATCH, SYMBOLS, WHEEL, HEIST, GANG, ROCKET, heistChance, gangChance, gangSteal, investTable, INVEST };

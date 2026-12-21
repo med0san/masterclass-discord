@@ -384,3 +384,4 @@ module.exports.buttons = {
 module.exports._test = { isMinor, loadPool, rarityOf, SOURCES, setPool: (p) => { pool = p; } };
 // Préchargement en arrière-plan au démarrage (sans bloquer le bot)
 setTimeout(() => loadPool().catch((e) => console.warn('[potes] persos :', e.message)), 20_000);
+module.exports._rates = { G, RARITY, pool: () => pool };

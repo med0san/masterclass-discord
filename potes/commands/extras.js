@@ -14,7 +14,7 @@ const nextDraw = () => {
   const d = new Date();
   for (let i = 0; i < 8 * 24; i++) {
     const p = weekly.parisNow(d);
-    if (p.wd === 'Sun' && p.h === weekly.DRAW_HOUR) return Math.floor(d.getTime() / 1000 / 3600) * 3600;
+    if (p.wd === weekly.LOTTERY_DAY && p.h === weekly.LOTTERY_HOUR) return Math.floor(d.getTime() / 1000 / 3600) * 3600;
     d.setTime(d.getTime() + 3600_000);
   }
   return null;
@@ -24,7 +24,7 @@ module.exports = [
   {
     data: new SlashCommandBuilder()
       .setName('loterie')
-      .setDescription('🎰 La loterie de la semaine : tirage le dimanche à 20h')
+      .setDescription('🎰 La loterie de la semaine : tirage le lundi à 17h')
       .addSubcommand((s) => s.setName('tickets').setDescription(`Acheter des tickets (${weekly.LOTTERY.PRICE} pièces l'un)`)
         .addIntegerOption((o) => o.setName('nombre').setDescription('Combien de tickets').setRequired(true).setMinValue(1).setMaxValue(weekly.LOTTERY.MAX_PER_WEEK)))
       .addSubcommand((s) => s.setName('voir').setDescription('Le jackpot, tes tickets et tes chances')),

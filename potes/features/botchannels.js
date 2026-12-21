@@ -6,13 +6,13 @@ const db = require('../db');
 const CATEGORY = '🤖-BOT';
 const LIST = [
   // [clé, emoji, nom, sujet du salon]
-  ['announces', '📢', 'annonces-bot', 'Résultats du dimanche 20h, tirage de la loterie, Wrapped de fin d\'année'],
+  ['announces', '📢', 'annonces-bot', 'Résultats du dimanche 20h, Wrapped de fin d\'année'],
   ['events', '⚡', 'evenements', 'Drops de pièces, boss (/attaquer), questions éclair, pluies de pièces'],
   ['levels', '🆙', 'niveaux', 'Les montées de niveau de tout le monde'],
   ['ranks', '🏆', 'classements', '/rang • /classement • /potes • /duos • /wrapped'],
   ['economy', '💰', 'economie', '/daily • /travail • /solde • /donner • /boutique • /cagnotte'],
   ['bank', '🏛️', 'banque', '/banque (perso, à l\'abri des vols) • /alliance (banque commune) • /investir (placements)'],
-  ['lottery', '🎟️', 'loterie', '/loterie • tirage le dimanche à 20h'],
+  ['lottery', '🎟️', 'loterie', '/loterie • tirage le lundi à 17h'],
   ['market', '📈', 'bourse', '/bourse • achète les actions de tes potes'],
   ['casino', '🎰', 'casino', '/coffre • /gratter • /roue • /fusee • /machine • /blackjack • /pileouface'],
   ['heists', '🏦', 'braquages', '/braquage • /volbande • /pari • /vol • /duel • /prime'],

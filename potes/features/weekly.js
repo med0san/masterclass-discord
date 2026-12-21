@@ -1,10 +1,13 @@
-// 📅 Le dimanche à 20h (heure de Paris) : tirage de la loterie + résultats de la semaine (avec pièces à gagner).
+// 🎰 Le lundi à 17h (heure de Paris) : tirage de la loterie.
+// 📅 Le dimanche à 20h : résultats de la semaine (avec pièces à gagner).
 // 🎁 Le 31 décembre à 20h : le Wrapped de l'année du serveur.
 const cfg = require('../config');
 const db = require('../db');
 const { embed, channelByKey, money, fmt } = require('../utils');
 
-const DRAW_HOUR = 20;
+const DRAW_HOUR = 20; // résultats de la semaine (dimanche)
+const LOTTERY_DAY = 'Mon'; // tirage de la loterie : lundi…
+const LOTTERY_HOUR = 17; // … à 17h
 const WEEK_REWARDS = [1500, 800, 400];
 const LOTTERY = { PRICE: 100, MAX_PER_WEEK: 50, BONUS: 5000, MULT: 2 }; // jackpot = mises × 2 + 5000
 
@@ -112,19 +115,25 @@ async function tick(client) {
     const g = db.guild(guild.id);
     const ch = announceChannel(guild);
 
-    if (now.wd === 'Sun' && now.h >= DRAW_HOUR && g.config.lastWeekly !== now.date) {
-      g.config.lastWeekly = now.date;
+    if (now.wd === LOTTERY_DAY && now.h >= LOTTERY_HOUR && g.config.lastLottery !== now.date) {
+      g.config.lastLottery = now.date;
       db.save();
       const lot = await drawLottery(guild);
-      const sections = await weeklyResults(guild);
-      if (ch) {
-        if (lot) {
-          await ch.send({
+      const lch = channelByKey(guild, 'lottery') || ch;
+      if (lot && lch) {
+          await lch.send({
             content: `<@${lot.winner}>`,
             embeds: [embed(`🎉 <@${lot.winner}> remporte le jackpot de ${money(lot.prize)} !\nAvec ${lot.tickets} ticket(s) sur ${lot.total} (${lot.players} joueur${lot.players > 1 ? 's' : ''}).\n\nNouvelle loterie ouverte : \`/loterie tickets\``, cfg.COLOR_GOLD).setTitle('🎰 Tirage de la loterie')],
             allowedMentions: { users: [lot.winner] },
           }).catch(() => {});
-        }
+      }
+    }
+
+    if (now.wd === 'Sun' && now.h >= DRAW_HOUR && g.config.lastWeekly !== now.date) {
+      g.config.lastWeekly = now.date;
+      db.save();
+      const sections = await weeklyResults(guild);
+      if (ch) {
         if (sections.length) {
           await ch.send({ embeds: [embed(`${sections.join('\n\n')}\n\nLes compteurs repartent à zéro, à vous de jouer ! 💪`, cfg.COLOR_GOLD).setTitle('📅 Les champions de la semaine')], allowedMentions: { users: [] } }).catch(() => {});
         }
@@ -144,4 +153,4 @@ function start(client) {
   setInterval(() => tick(client).catch((e) => console.error('[potes] hebdo', e)), 60_000);
 }
 
-module.exports = { start, tick, lottery, jackpot, drawLottery, weeklyResults, wrappedServer, wrappedMember, parisNow, LOTTERY, WEEK_REWARDS, DRAW_HOUR };
+module.exports = { start, tick, lottery, jackpot, drawLottery, weeklyResults, wrappedServer, wrappedMember, parisNow, LOTTERY, WEEK_REWARDS, DRAW_HOUR, LOTTERY_DAY, LOTTERY_HOUR };

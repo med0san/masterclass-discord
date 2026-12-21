@@ -17,7 +17,19 @@ const PLAN = { drop: 2, pluie: 1, boss: 1, question: 2, devine: 1, folle: 1 }; /
 const GUESS_MINUTES = 3;
 const CRAZY_MINUTES = 60;
 const HOURS = [11, 23]; // entre 11h et 23h
-const BOSS = { MINUTES: 60, LOOT: 20000, LAST_HIT: 2000, HP_PER_MEMBER: 1500, MIN_HP: 6000, COOLDOWN_S: 30 };
+// PV adaptés au nombre de joueurs : 1 500 de base + 700 par joueur (au moins 2 comptés).
+// Les joueurs présents au départ (vocal, pas AFK) sont comptés ; chaque nouvel attaquant en plus ajoute 700 PV.
+const BOSS = { MINUTES: 60, LOOT: 20000, LAST_HIT: 2000, BASE_HP: 1500, HP_PER_PLAYER: 700, MIN_PLAYERS: 2, COOLDOWN_S: 20 };
+const bossMax = (players) => BOSS.BASE_HP + BOSS.HP_PER_PLAYER * Math.max(BOSS.MIN_PLAYERS, players);
+const bossRow = () => [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('ev:attack').setLabel('Attaquer').setEmoji('⚔️').setStyle(ButtonStyle.Danger))];
+function presentPlayers(guild) {
+  let n = 0;
+  for (const ch of guild.channels.cache.values()) {
+    if (!ch.isVoiceBased?.() || ch.id === guild.afkChannelId) continue;
+    for (const m of ch.members.values()) if (!m.user.bot && !afk.isAfk(m)) n++;
+  }
+  return n;
+}
 const QUESTION_MINUTES = 3;
 
 // État en cours (drop, boss, question) gardé dans les données : il survit à un redémarrage du bot
@@ -108,7 +120,7 @@ function bossEmbed(b, end) {
   const topDmg = Object.entries(b.dmg).sort((a, c) => c[1] - a[1]).slice(0, 5).map(([id, d], i) => `${['🥇', '🥈', '🥉', '4.', '5.'][i]} <@${id}> — ${fmt(d)}`).join('\n') || '*personne n\'a encore tapé*';
   return embed(
     `${b.desc}\n\n${hpBar(b.hp, b.max)}\n**${fmt(b.hp)} / ${fmt(b.max)} PV**\n\n` +
-      (end || `⚔️ Tapez-le avec \`/attaquer\` (toutes les ${BOSS.COOLDOWN_S} s) !\n💰 Butin : ${money(b.loot || BOSS.LOOT)} partagé selon les dégâts + ${money(BOSS.LAST_HIT)} pour le coup final\n⏰ Il s'enfuit <t:${Math.floor(b.until / 1000)}:R>`) +
+      (end || `⚔️ Cliquez sur **Attaquer** (ou \`/attaquer\`), un coup toutes les ${BOSS.COOLDOWN_S} s ! Bonus +25 % en vocal\n💰 Butin : ${money(b.loot || BOSS.LOOT)} partagé selon les dégâts + ${money(BOSS.LAST_HIT)} pour le coup final\n⏰ Il s'enfuit <t:${Math.floor(b.until / 1000)}:R>`) +
       `\n\n**Meilleurs dégâts**\n${topDmg}`,
     end ? cfg.COLOR_GOLD : 0xc0392b
   ).setTitle(b.name);
@@ -117,11 +129,11 @@ async function startBoss(guild, loot = BOSS.LOOT) {
   if (L(guild.id).boss) return null;
   const ch = eventChannel(guild);
   if (!ch) return null;
-  const active = Object.values(db.guild(guild.id).users).filter((u) => u.xp > 0).length;
-  const max = Math.max(BOSS.MIN_HP, active * BOSS.HP_PER_MEMBER);
+  const players = presentPlayers(guild);
+  const max = bossMax(players);
   const [name, desc] = pick(BOSSES);
-  const b = { name, desc, hp: max, max, dmg: {}, last: {}, until: Date.now() + BOSS.MINUTES * 60_000, channelId: ch.id, loot };
-  const msg = await ch.send({ content: '⚔️ **UN BOSS APPARAÎT !**', embeds: [bossEmbed(b)] }).catch(() => null);
+  const b = { name, desc, hp: max, max, players: Math.max(BOSS.MIN_PLAYERS, players), dmg: {}, last: {}, until: Date.now() + BOSS.MINUTES * 60_000, channelId: ch.id, loot, v: 2 };
+  const msg = await ch.send({ content: '⚔️ **UN BOSS APPARAÎT !**', embeds: [bossEmbed(b)], components: bossRow() }).catch(() => null);
   if (!msg) return null;
   b.messageId = msg.id;
   L(guild.id).boss = b;
@@ -133,7 +145,7 @@ async function refreshBoss(guild, end) {
   if (!b) return;
   const ch = guild.channels.cache.get(b.channelId);
   const msg = ch && (await ch.messages.fetch(b.messageId).catch(() => null));
-  if (msg) await msg.edit({ embeds: [bossEmbed(b, end)] }).catch(() => {});
+  if (msg) await msg.edit({ embeds: [bossEmbed(b, end)], components: end ? [] : bossRow() }).catch(() => {});
 }
 async function endBoss(guild, killerId) {
   const b = L(guild.id).boss;
@@ -168,6 +180,13 @@ async function attack(i) {
   const wait = (b.last[i.user.id] || 0) + BOSS.COOLDOWN_S * 1000 - Date.now();
   if (wait > 0) return i.reply({ content: `⏳ Reprends ton souffle encore ${Math.ceil(wait / 1000)} s.`, flags: MessageFlags.Ephemeral });
   b.last[i.user.id] = Date.now();
+  // Un joueur de plus que prévu rejoint le combat : le boss gagne un peu de PV
+  if (!b.dmg[i.user.id] && Object.keys(b.dmg).length + 1 > (b.players || 0)) {
+    b.players = Object.keys(b.dmg).length + 1;
+    const nm = bossMax(b.players);
+    b.hp += nm - b.max;
+    b.max = nm;
+  }
   const crit = Math.random() < 0.1;
   const inVoice = !!i.member.voice?.channelId;
   let dmg = rand(60, 220) * (crit ? 3 : 1);
@@ -252,6 +271,7 @@ async function onMessage(message) {
 // ---------- Boutons ----------
 const buttons = {
   async ev(i, [what]) {
+    if (what === 'attack') return attack(i);
     if (what !== 'drop') return;
     const d = L(i.guild.id).drop;
     if (!d || d.messageId !== i.message.id || d.taken) {
@@ -296,6 +316,16 @@ async function tick(client) {
       await RUN[ev.type](guild).catch((e) => console.warn(`[potes] événement ${ev.type} :`, e.message));
     }
     const b = L(guild.id).boss;
+    if (b && !b.v) {
+      const dealt = b.max - b.hp;
+      b.players = Math.max(BOSS.MIN_PLAYERS, Object.keys(b.dmg).length);
+      b.max = bossMax(b.players);
+      b.hp = Math.max(Math.round(b.max * 0.2), b.max - dealt);
+      b.v = 2;
+      db.save();
+      await refreshBoss(guild);
+      eventChannel(guild)?.send({ embeds: [embed(`🩹 ${b.name} était beaucoup trop fort : il n'a plus que **${fmt(b.hp)} PV** ! Cliquez sur **Attaquer** sous son message.`, 0xc0392b)] }).catch(() => {});
+    }
     if (b && Date.now() > b.until) await endBoss(guild, null);
     const qu = L(guild.id).question;
     if (qu && Date.now() > qu.until) {

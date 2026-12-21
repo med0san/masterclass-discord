@@ -49,7 +49,7 @@ const PAGES = {
   levels: ['🆙 Niveaux, classements et succès', () =>
     '(salon 🏆 classements)\n🆙 `/rang` niveau, titre, succès • 🏆 `/classement` (XP, pièces, vocal, messages, semaine) • 🏅 `/succes` 19 badges à 1 000 pièces • 🫂 `/potes` • 💞 `/duos` • 🎁 `/wrapped`\n\n**XP** : 15 à 25 par message (1 par minute), 8 par minute en vocal (pas AFK, même seul) • boost ×2 et cagnotte ×2\n**Chaque dimanche à 20h** : top 3 de la semaine (XP et vocal) = 1 500 / 800 / 400'],
   events: ['⚡ Événements', () =>
-    '(salon ⚡ evenements, chaque jour entre 11h et 23h)\n💰 2 drops : le premier qui clique • 🧠 2 questions éclair • 🎴 1 devine le perso • 🌧️ 1 pluie de pièces en vocal • 👹 1 boss (`/attaquer`, butin 20 000) • ⚡ 1 heure folle au casino\n\nActive les notifications du salon pour ne rien rater !'],
+    '(salon ⚡ evenements, chaque jour entre 11h et 23h)\n💰 2 drops : le premier qui clique • 🧠 2 questions éclair • 🎴 1 devine le perso • 🌧️ 1 pluie de pièces en vocal • 👹 1 boss (bouton Attaquer, butin 20 000) • ⚡ 1 heure folle au casino\n\nActive les notifications du salon pour ne rien rater !'],
   fun: ['😂 Fun, gaming et le reste', () =>
     '😂 **Fun** : `/tupreferes` `/8ball` `/pfc` `/de` `/choix` `/note` `/ship` `/blague` `/sondage`\n🎮 **Gaming** : `/lfg` trouve des joueurs • `/equipes` avec ton vocal • `/quoijouer`\n🎂 **Anniversaires** : `/anniv definir` (500 pièces offertes le jour J) • `/anniv liste`\n💡 **Idées** : `/idee`, tout le monde vote\n🛠️ **Utile** : `/rappel` `/serveur` `/avatar`\n🔊 **Vocaux perso** : rejoins **Crée ton vocal**, tu deviens chef 👑 (`/voc` pour tout régler)'],
   admin: ['🛡️ Admin', () => '`/config` `/evenement` `/annulervol` `/installer` `/annonce` `/ajuster` `/clear` `/timeout` `/dire` `/donnerpieces`'],

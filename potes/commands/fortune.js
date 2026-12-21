@@ -203,7 +203,8 @@ async function runGang(guild, id) {
 
 // ---------- 📈 Bourse des potes ----------
 const STOCK = { FEE: 0.05, MAX: 1000 };
-const stockPrice = (u) => 50 + Math.floor(Object.values(u.days || {}).reduce((s, x) => s + x, 0) / 20);
+// Prix = 50 + XP des 7 derniers jours ÷ 20 (les vieux jours sont ignorés même si le pote ne revient pas : son action redescend)
+const stockPrice = (u) => 50 + Math.floor(Object.entries(u.days || {}).filter(([d]) => Date.now() - Date.parse(d) <= 7 * 86_400_000).reduce((s, [, x]) => s + x, 0) / 20);
 
 // ---------- 📊 Investissement ----------
 // Plus on laisse longtemps, plus ça peut monter haut :

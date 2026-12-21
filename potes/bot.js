@@ -104,6 +104,7 @@ function makeClient(privileged) {
     await cleanupSetup.run(c).catch((e) => console.error('[potes] nettoyage', e));
     await tempvoice.cleanup(c);
     await botchannels.run(c).catch((e) => console.error('[potes] salons BOT', e));
+    await botchannels.cleanOthers(c).catch((e) => console.error('[potes] nettoyage autres serveurs', e));
     xp.startVoiceTicker(c);
     listen.start(c);
     weekly.start(c);

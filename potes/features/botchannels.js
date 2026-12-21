@@ -70,4 +70,26 @@ async function run(client) {
   }
 }
 
-module.exports = { run, LIST, CATEGORY };
+// 🧹 Sur les autres serveurs (ex. Les scientifiques / Masterclass Maths) : on retire ce que le bot des potes
+// y avait créé par erreur — la catégorie 🤖-BOT et ses salons du bot, et le salon « 💾 sauvegarde-bot ».
+// On ne touche qu'aux salons reconnus (nom du bot) : un salon ajouté à la main dans la catégorie est gardé.
+const bare = (name) => name.replace(/^[^\p{L}\p{N}]+/u, '');
+async function cleanOthers(client) {
+  const names = new Set(LIST.map((x) => x[2]));
+  for (const guild of client.guilds.cache.values()) {
+    if (isHome(guild)) continue;
+    const backupCh = guild.channels.cache.filter((c) => c.type === ChannelType.GuildText && !c.parentId && c.name.startsWith('💾') && c.topic?.startsWith('potes:sauvegarde'));
+    for (const c of backupCh.values()) await c.delete('Bot des potes : pas sur ce serveur').then(() => console.log(`🧹 [potes] ${guild.name} : #${c.name} supprimé`)).catch((e) => console.warn(`[potes] nettoyage ${c.name} :`, e.message));
+    const cats = guild.channels.cache.filter((c) => c.type === ChannelType.GuildCategory && c.name === CATEGORY);
+    for (const cat of cats.values()) {
+      const kids = guild.channels.cache.filter((c) => c.parentId === cat.id);
+      for (const c of kids.values()) {
+        if (c.type !== ChannelType.GuildText || !names.has(bare(c.name))) continue;
+        await c.delete('Bot des potes : pas sur ce serveur').then(() => console.log(`🧹 [potes] ${guild.name} : #${c.name} supprimé`)).catch((e) => console.warn(`[potes] nettoyage ${c.name} :`, e.message));
+      }
+      if (!guild.channels.cache.some((c) => c.parentId === cat.id)) await cat.delete('Bot des potes : pas sur ce serveur').catch(() => {});
+    }
+  }
+}
+
+module.exports = { run, cleanOthers, LIST, CATEGORY };

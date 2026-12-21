@@ -181,9 +181,7 @@ module.exports = [
       let r = Math.random() * total, c = list[0];
       for (const x of list) { r -= weight(x); if (r < 0) { c = x; break; } }
       const gs = gstore(i.guild.id);
-      // Un perso choisi par un admin (/prochainroll) sort au prochain roll, peu importe qui roll
-      if (!gs.zoroV1) { gs.zoroV1 = true; const z = list.find((x) => /^(roronoa zoro|zoro roronoa)$/i.test(x.name)); if (z && !gs.owners[z.id]) gs.next = z.id; }
-      if (gs.next) { const forced = byId(gs.next); gs.next = null; if (forced && !gs.owners[forced.id]) c = forced; }
+      delete gs.next; // plus de perso imposé : chaque roll est au hasard
       const owner = gs.owners[c.id];
       const left = free ? `${G.FREE_ROLLS - u.rollsUsed} roll(s) gratuit(s) restant(s) cette heure` : `roll payé ${money(G.ROLL_PRICE)}`;
       const series = await Promise.race([seriesOf(c), sleep(4000).then(() => null)]);
@@ -319,29 +317,6 @@ module.exports.push({
     gstore(i.guild.id).owners[c.id] = t.id;
     db.save();
     i.reply({ content: `${t}`, embeds: [card(c, c.series || seriesCache.get(c.id), t.id, `\n\n🎁 Offert par ${i.user} !`)], allowedMentions: { users: [t.id] } });
-  },
-});
-
-module.exports.push({
-  data: new SlashCommandBuilder().setName('prochainroll').setDescription('🎴 (Admin) Le prochain /roll, peu importe qui le lance, tombera sur ce perso')
-    .addStringOption((o) => o.setName('perso').setDescription('Choisis dans la liste').setRequired(true).setAutocomplete(true))
-    .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
-  async autocomplete(i) {
-    await loadPool().catch(() => null);
-    const typed = String(i.options.getFocused() || '').toLowerCase();
-    const owners = gstore(i.guild.id).owners;
-    const list = (pool || []).filter((c) => !owners[c.id] && c.name.toLowerCase().includes(typed)).slice(0, 25);
-    return i.respond(list.map((c) => ({ name: `${rarityOf(c.rank).emoji} ${c.name} (#${c.rank})`.slice(0, 100), value: String(c.id) })));
-  },
-  async execute(i) {
-    if (!isAdmin(i.member)) return i.reply({ embeds: [err('Réservé aux admins.')], flags: MessageFlags.Ephemeral });
-    await loadPool().catch(() => null);
-    const c = byId(i.options.getString('perso'));
-    if (!c) return i.reply({ embeds: [err('Perso introuvable, choisis-le dans la liste.')], flags: MessageFlags.Ephemeral });
-    if (gstore(i.guild.id).owners[c.id]) return i.reply({ embeds: [err(`${c.name} appartient déjà à quelqu'un.`)], flags: MessageFlags.Ephemeral });
-    gstore(i.guild.id).next = c.id;
-    db.save();
-    i.reply({ embeds: [ok(`🎴 Le prochain \`/roll\` tombera sur ${rarityOf(c.rank).emoji} **${c.name}**.`)], flags: MessageFlags.Ephemeral });
   },
 });
 

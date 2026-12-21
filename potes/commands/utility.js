@@ -22,7 +22,7 @@ module.exports = [
           { name: '💡 Idées', value: '`/idee` propose une idée, tout le monde vote 👍 / 👎 • 🏦 `/banque` perso à l\'abri des vols (+1 %/jour), virements et historique • 🏛️ `/alliance bonus` `nom` `classement`' },
           { name: '😂 Fun', value: '`/tupreferes` `/8ball` `/pfc` `/de` `/choix` `/note` `/ship` `/blague` `/sondage`' },
           { name: '🛠️ Utile', value: '`/anniv` `/rappel` `/serveur` `/avatar`' },
-          { name: '🛡️ Admin', value: '`/config` `/evenement` `/annulervol` `/prochainroll` `/installer` `/annonce` `/ajuster` `/clear` `/timeout` `/dire` `/donnerpieces`' }
+          { name: '🛡️ Admin', value: '`/config` `/evenement` `/annulervol` `/installer` `/annonce` `/ajuster` `/clear` `/timeout` `/dire` `/donnerpieces`' }
         );
       i.reply({ embeds: [e], flags: MessageFlags.Ephemeral });
     },

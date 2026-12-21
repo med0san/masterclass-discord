@@ -306,6 +306,23 @@ module.exports.push({
 });
 
 module.exports.push({
+  data: new SlashCommandBuilder().setName('donnerperso').setDescription('🎁 Offrir un de tes persos à un pote')
+    .addUserOption((o) => o.setName('membre').setDescription('À qui').setRequired(true))
+    .addStringOption((o) => o.setName('perso').setDescription('Choisis dans la liste').setRequired(true).setAutocomplete(true)),
+  autocomplete: (i) => suggest(i, i.user.id),
+  async execute(i) {
+    await loadPool().catch(() => null);
+    const t = i.options.getUser('membre');
+    if (t.bot || t.id === i.user.id) return i.reply({ embeds: [err('Choisis un vrai pote (pas toi).')], flags: MessageFlags.Ephemeral });
+    const c = findOwned(i.guild.id, i.user.id, i.options.getString('perso'));
+    if (!c) return i.reply({ embeds: [err('Tu n\'as pas ce perso. Choisis-le dans la liste.')], flags: MessageFlags.Ephemeral });
+    gstore(i.guild.id).owners[c.id] = t.id;
+    db.save();
+    i.reply({ content: `${t}`, embeds: [card(c, c.series || seriesCache.get(c.id), t.id, `\n\n🎁 Offert par ${i.user} !`)], allowedMentions: { users: [t.id] } });
+  },
+});
+
+module.exports.push({
   data: new SlashCommandBuilder().setName('prochainroll').setDescription('🎴 (Admin) Le prochain /roll, peu importe qui le lance, tombera sur ce perso')
     .addStringOption((o) => o.setName('perso').setDescription('Choisis dans la liste').setRequired(true).setAutocomplete(true))
     .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),

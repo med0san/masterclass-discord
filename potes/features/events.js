@@ -3,14 +3,19 @@
 //   🌧️ Pluie de pièces : tous ceux qui sont en vocal (et pas AFK) reçoivent des pièces.
 //   👹 Boss du serveur : tout le monde tape avec /attaquer, le butin est partagé selon les dégâts.
 //   🧠 Question éclair : le premier qui répond juste dans le salon gagne.
+//   🎴 Devine le perso : une image de perso d'anime, le premier qui donne son nom gagne.
+//   ⚡ Heure folle : pendant 1 h, tous les gains du casino sont doublés.
 const { ActionRowBuilder, ButtonBuilder, ButtonStyle, MessageFlags } = require('discord.js');
 const cfg = require('../config');
 const db = require('../db');
 const { embed, channelByKey, money, fmt, rand, pick } = require('../utils');
 const afk = require('./afk');
 const { homeGuilds, isHome } = require('../home');
+const hooks = require('../hooks');
 
-const PLAN = { drop: 2, pluie: 1, boss: 1, question: 2 }; // combien par jour
+const PLAN = { drop: 2, pluie: 1, boss: 1, question: 2, devine: 1, folle: 1 }; // combien par jour
+const GUESS_MINUTES = 3;
+const CRAZY_MINUTES = 60;
 const HOURS = [11, 23]; // entre 11h et 23h
 const BOSS = { MINUTES: 60, LOOT: 20000, LAST_HIT: 2000, HP_PER_MEMBER: 1500, MIN_HP: 6000, COOLDOWN_S: 30 };
 const QUESTION_MINUTES = 3;
@@ -38,6 +43,37 @@ async function startDrop(guild, amount = pick([1000, 1500, 2000, 3000, 3000, 500
   }).catch(() => null);
   if (msg) { L(guild.id).drop = { messageId: msg.id, amount, taken: false }; db.save(); }
   return msg;
+}
+
+// ---------- 🎴 Devine le perso ----------
+async function startGuess(guild, prize = pick([1000, 1500, 2000, 3000])) {
+  if (L(guild.id).guess) return null;
+  const ch = eventChannel(guild);
+  if (!ch) return null;
+  const gacha = require('../commands/gacha');
+  const pool = await gacha._test.loadPool().catch(() => null);
+  const list = (pool || []).filter((c) => c.image && c.rank <= 400);
+  if (!list.length) return null;
+  const c = pick(list);
+  const series = c.series || '';
+  const msg = await ch.send({ embeds: [embed(`Qui est ce perso ?${series ? `\n📺 Indice : il vient de **${series}**` : ''}\n\nPremier qui écrit son nom dans ce salon gagne ${money(prize)} ! (le prénom ou le nom suffit) ⏰ ${GUESS_MINUTES} min`, 0x9b59b6).setTitle('🎴 Devine le perso').setImage(c.image)] }).catch(() => null);
+  if (!msg) return null;
+  // Réponses acceptées : le nom complet, ou un morceau du nom d'au moins 3 lettres (« Gojo », « Satoru »)
+  const full = norm(c.name);
+  const parts = full.split(' ').filter((w) => w.length >= 3);
+  L(guild.id).guess = { channelId: ch.id, answers: [full, ...parts], shown: c.name, prize, until: Date.now() + GUESS_MINUTES * 60_000 };
+  db.save();
+  return true;
+}
+
+// ---------- ⚡ Heure folle ----------
+const crazyOn = (gid) => (L(gid).crazyUntil || 0) > Date.now();
+async function startCrazy(guild, minutes = CRAZY_MINUTES) {
+  L(guild.id).crazyUntil = Date.now() + minutes * 60_000;
+  db.save();
+  const ch = channelByKey(guild, 'casino') || eventChannel(guild);
+  await ch?.send({ content: '@here', allowedMentions: { parse: ['everyone'] }, embeds: [embed(`Pendant **${minutes} min**, **tous les gains du casino sont doublés** : coffre, grattage, roue, machine, blackjack, pile ou face !\nFin <t:${Math.floor(L(guild.id).crazyUntil / 1000)}:R>. Foncez 🏃`, cfg.COLOR_GOLD).setTitle('⚡ HEURE FOLLE ⚡')] }).catch(() => {});
+  return true;
 }
 
 // ---------- 🌧️ Pluie en vocal ----------
@@ -139,6 +175,7 @@ async function attack(i) {
   dmg = Math.min(dmg, b.hp);
   b.hp -= dmg;
   b.dmg[i.user.id] = (b.dmg[i.user.id] || 0) + dmg;
+  hooks.emit('bossHit', i.guild.id, i.user.id);
   await i.reply({ content: `${crit ? '💥 **CRITIQUE !** ' : '⚔️ '}Tu infliges **${fmt(dmg)}** dégâts${inVoice ? ' (bonus vocal +25 %)' : ''} • Total : ${fmt(b.dmg[i.user.id])}`, flags: MessageFlags.Ephemeral });
   if (b.hp <= 0) return endBoss(i.guild, i.user.id);
   db.save();
@@ -190,12 +227,23 @@ async function startQuestion(guild, prize = pick([1000, 1500, 2000, 3000, 5000])
 }
 // Appelé pour chaque message : true si c'était la bonne réponse
 async function onMessage(message) {
+  const gu = L(message.guild.id).guess;
+  if (gu && message.channel.id === gu.channelId && gu.answers.includes(norm(message.content))) {
+    L(message.guild.id).guess = null;
+    db.user(message.guild.id, message.author.id).coins += gu.prize;
+    db.save();
+    hooks.emit('guessWin', message.guild.id, message.author.id);
+    await message.react('✅').catch(() => {});
+    await message.reply({ embeds: [embed(`🎴 C'était **${gu.shown}** ! Bien vu ${message.author}, tu gagnes ${money(gu.prize)} !`, cfg.COLOR_OK)], allowedMentions: { users: [] } }).catch(() => {});
+    return true;
+  }
   const qu = L(message.guild.id).question;
   if (!qu || message.channel.id !== qu.channelId) return false;
   if (!qu.answers.includes(norm(message.content))) return false;
   L(message.guild.id).question = null;
   db.user(message.guild.id, message.author.id).coins += qu.prize;
   db.save();
+  hooks.emit('quizWin', message.guild.id, message.author.id);
   await message.react('✅').catch(() => {});
   await message.reply({ embeds: [embed(`🧠 Bien joué ${message.author}, tu gagnes ${money(qu.prize)} !`, cfg.COLOR_OK)], allowedMentions: { users: [] } }).catch(() => {});
   return true;
@@ -212,6 +260,7 @@ const buttons = {
     d.taken = true;
     db.user(i.guild.id, i.user.id).coins += d.amount;
     db.save();
+    hooks.emit('dropWin', i.guild.id, i.user.id);
     await i.update({
       embeds: [embed(`💰 ${i.user} a attrapé le coffre de ${money(d.amount)} ! ⚡`, cfg.COLOR_OK).setTitle('🎁 Drop de pièces')],
       components: [],
@@ -227,12 +276,18 @@ function planDay(g, date) {
   g.events = { date, list: evs.sort((a, b) => a.at - b.at) };
   db.save();
 }
-const RUN = { drop: startDrop, pluie: startRain, boss: startBoss, question: startQuestion };
+const RUN = { drop: startDrop, pluie: startRain, boss: startBoss, question: startQuestion, devine: startGuess, folle: startCrazy };
 async function tick(client) {
   const now = parisNow();
   for (const guild of homeGuilds(client)) {
     const g = db.guild(guild.id);
     if (g.events?.date !== now.date) planDay(g, now.date);
+    // Jour déjà planifié avant l'arrivée des nouveaux événements : on les ajoute pour ce soir
+    if (!g.events.list.some((e) => e.type === 'devine') && now.min < HOURS[1] * 60 - 30) {
+      for (const type of ['devine', 'folle']) g.events.list.push({ type, at: rand(Math.max(now.min + 10, HOURS[0] * 60), HOURS[1] * 60 - 1), done: false });
+      g.events.list.sort((a, b) => a.at - b.at);
+      db.save();
+    }
     for (const ev of g.events.list) {
       if (ev.done || ev.at > now.min) continue;
       ev.done = true;
@@ -247,6 +302,12 @@ async function tick(client) {
       L(guild.id).question = null;
       db.save();
       guild.channels.cache.get(qu.channelId)?.send({ embeds: [embed(`⏰ Temps écoulé ! La réponse était **${qu.shown}**.`, 0x95a5a6)] }).catch(() => {});
+    }
+    const gu = L(guild.id).guess;
+    if (gu && Date.now() > gu.until) {
+      L(guild.id).guess = null;
+      db.save();
+      guild.channels.cache.get(gu.channelId)?.send({ embeds: [embed(`⏰ Personne n'a trouvé ! C'était **${gu.shown}**.`, 0x95a5a6)] }).catch(() => {});
     }
   }
 }
@@ -264,4 +325,4 @@ function start(client) {
   }, 60_000);
 }
 
-module.exports = { start, tick, onMessage, attack, startDrop, startRain, startBoss, startQuestion, buttons, _live: live, norm };
+module.exports = { start, tick, onMessage, attack, startDrop, startRain, startBoss, startQuestion, startGuess, startCrazy, crazyOn, buttons, _live: live, norm };

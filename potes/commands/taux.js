@@ -105,7 +105,7 @@ function events() {
     `🌧️ **1 pluie** : 300 à 800 pour chaque personne en vocal\n` +
     `👹 **1 boss** : 20 000 partagés selon les dégâts + 2 000 pour le coup final\n` +
     `  ↳ 60 à 220 dégâts par coup • **10 %** de critique ×3 • +25 % en vocal\n\n` +
-    `**🎟️ Loterie** — tirage le **${days[wd].toLowerCase()}. à ${weekly.LOTTERY_HOUR}h**\nTes chances = tes tickets ÷ tous les tickets • jackpot = mises ×${weekly.LOTTERY.MULT} + ${money(weekly.LOTTERY.BONUS)}\n\n` +
+    `**🎟️ Loterie** — tirage le **${days[wd].toLowerCase()}. à ${weekly.LOTTERY_HOUR}h**\nTes chances = tes tickets ÷ tous les tickets • jackpot = mises ×${weekly.LOTTERY.MULT} + ${money(weekly.LOTTERY.BONUS)} dès ${weekly.LOTTERY.MIN_PLAYERS} joueurs (sinon juste les mises)\n\n` +
     `**💰 Gains fixes**\n/daily 200 + 30 par jour de série (max 500) • /travail 40 à 260 • niveau suivant : niveau × 50 • anniversaire 500`,
     cfg.COLOR_GOLD
   ).setTitle('📊 Taux — Événements, loterie & gains fixes');

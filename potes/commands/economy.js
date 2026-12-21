@@ -3,7 +3,13 @@ const cfg = require('../config');
 const db = require('../db');
 const { money, rand, pick, embed, ok, err, cooldownLeft } = require('../utils');
 
+const hooks = require('../hooks');
 const DAY = 86_400_000;
+// ⚡ Heure folle (événement) : gains du casino doublés
+const crazy = (gid) => (require('../features/events').crazyOn(gid) ? 2 : 1);
+const crazyTag = (gid) => (crazy(gid) > 1 ? '\n⚡ **HEURE FOLLE : gain doublé !**' : '');
+// 🛡️ Assurance anti-vol : la victime assurée récupère la moitié de ce qu'on lui vole
+const insured = (u) => (u.insuredUntil || 0) > Date.now();
 const JOBS = [
   ['as livré des pizzas en trottinette 🍕', 80, 160],
   ['as fait du coaching Fortnite à un enfant de 9 ans 🎮', 100, 200],
@@ -52,7 +58,7 @@ function bjFinish(gm, u) {
   while (handValue(gm.dealer) < 17) gm.dealer.push(gm.deck.pop());
   const p = handValue(gm.player), d = handValue(gm.dealer);
   if (p > 21) return `💥 Tu dépasses 21, t'as perdu ${money(gm.bet)}.`;
-  if (d > 21 || p > d) { u.coins += gm.bet * 2; return `🎉 Tu as gagné ${money(gm.bet)} !`; }
+  if (d > 21 || p > d) { const g = gm.bet * crazy(gm.guildId); u.coins += gm.bet + g; hooks.emit('casinoWin', gm.guildId, gm.userId); return `🎉 Tu as gagné ${money(g)} !${crazyTag(gm.guildId)}`; }
   if (p === d) { u.coins += gm.bet; return '🤝 Égalité, tu récupères ta mise.'; }
   return `😬 Le croupier gagne, t'as perdu ${money(gm.bet)}.`;
 }
@@ -67,9 +73,12 @@ module.exports = [
       u.streak = Date.now() - u.lastDaily < 2 * DAY ? u.streak + 1 : 1;
       u.lastDaily = Date.now();
       const gain = 200 + Math.min(u.streak - 1, 10) * 30;
-      u.coins += gain;
+      const series = require('./gacha').seriesBonus(interaction.guild.id, interaction.user.id);
+      u.coins += gain + series.total;
       db.save();
-      interaction.reply({ embeds: [embed(`🎁 Tu récupères ${money(gain)} !\n🔥 Série : **${u.streak} jour${u.streak > 1 ? 's' : ''}**${u.streak < 11 ? ' (le bonus augmente jusqu\'à 10 jours)' : ' (bonus max !)'}\n💰 Solde : ${money(u.coins)}`, cfg.COLOR_GOLD)] });
+      hooks.emit('daily', interaction.guild.id, interaction.user.id);
+      const sTxt = series.total ? `\n📚 Bonus séries complètes (${series.done.length}) : +${money(series.total)}` : '';
+      interaction.reply({ embeds: [embed(`🎁 Tu récupères ${money(gain)} !${sTxt}\n🔥 Série : **${u.streak} jour${u.streak > 1 ? 's' : ''}**${u.streak < 11 ? ' (le bonus augmente jusqu\'à 10 jours)' : ' (bonus max !)'}\n💰 Solde : ${money(u.coins)}`, cfg.COLOR_GOLD)] });
     },
   },
   {
@@ -81,6 +90,7 @@ module.exports = [
       const [job, min, max] = pick(JOBS);
       const gain = rand(min, max);
       u.coins += gain; u.lastWork = Date.now(); db.save();
+      hooks.emit('work', interaction.guild.id, interaction.user.id);
       interaction.reply({ embeds: [embed(`💼 Tu ${job} et tu gagnes ${money(gain)} !`, cfg.COLOR_OK)] });
     },
   },
@@ -118,9 +128,11 @@ module.exports = [
       let mult = 0;
       if (s[0] === s[1] && s[1] === s[2]) mult = mult3[s[0]];
       else if (s[0] === s[1] || s[1] === s[2] || s[0] === s[2]) mult = 1.5;
-      const win = Math.floor(bet * mult);
+      const win = Math.floor(bet * mult) * (mult ? crazy(interaction.guild.id) : 1);
       u.coins += win - bet; db.save();
-      const txt = mult >= 12 ? `🚨 **JACKPOT !!!** Tu gagnes ${money(win)} 🤑` : mult > 0 ? `Gagné ! Tu récupères ${money(win)} (x${mult})` : `Perdu ${money(bet)} 💸`;
+      if (win > bet) hooks.emit('casinoWin', interaction.guild.id, interaction.user.id);
+      if (mult >= 12) hooks.emit('slotJackpot', interaction.guild.id, interaction.user.id);
+      const txt = (mult >= 12 ? `🚨 **JACKPOT !!!** Tu gagnes ${money(win)} 🤑` : mult > 0 ? `Gagné ! Tu récupères ${money(win)} (x${mult})` : `Perdu ${money(bet)} 💸`) + (mult ? crazyTag(interaction.guild.id) : '');
       interaction.reply({ embeds: [embed(`## ┃ ${s.join(' ┃ ')} ┃\n\n${txt}\nSolde : ${money(u.coins)}`, mult ? cfg.COLOR_OK : cfg.COLOR_ERR).setTitle('🎰 Machine à sous')] });
     },
   },
@@ -133,8 +145,10 @@ module.exports = [
       const u = checkBet(interaction, bet); if (!u) return;
       const res = Math.random() < 0.5 ? 'pile' : 'face';
       const won = res === interaction.options.getString('choix');
-      u.coins += won ? bet : -bet; db.save();
-      interaction.reply({ embeds: [embed(`La pièce tombe sur… **${res.toUpperCase()}** !\n${won ? `🎉 Gagné ${money(bet)}` : `💸 Perdu ${money(bet)}`}\nSolde : ${money(u.coins)}`, won ? cfg.COLOR_OK : cfg.COLOR_ERR)] });
+      const g = won ? bet * crazy(interaction.guild.id) : 0;
+      u.coins += won ? g : -bet; db.save();
+      if (won) hooks.emit('casinoWin', interaction.guild.id, interaction.user.id);
+      interaction.reply({ embeds: [embed(`La pièce tombe sur… **${res.toUpperCase()}** !\n${won ? `🎉 Gagné ${money(g)}${crazyTag(interaction.guild.id)}` : `💸 Perdu ${money(bet)}`}\nSolde : ${money(u.coins)}`, won ? cfg.COLOR_OK : cfg.COLOR_ERR)] });
     },
   },
   {
@@ -145,9 +159,10 @@ module.exports = [
       const u = checkBet(interaction, bet); if (!u) return;
       u.coins -= bet; db.save();
       const deck = newDeck();
-      const gm = { bet, deck, player: [deck.pop(), deck.pop()], dealer: [deck.pop(), deck.pop()], guildId: interaction.guild.id };
+      const gm = { bet, deck, player: [deck.pop(), deck.pop()], dealer: [deck.pop(), deck.pop()], guildId: interaction.guild.id, userId: interaction.user.id };
       if (handValue(gm.player) === 21) {
-        const gain = Math.floor(bet * 2.5); u.coins += gain; db.save();
+        const gain = bet + Math.floor(bet * 1.5) * crazy(interaction.guild.id); u.coins += gain; db.save();
+        hooks.emit('casinoWin', interaction.guild.id, interaction.user.id);
         return interaction.reply({ embeds: [bjEmbed(gm, true, `🃏 **BLACKJACK !** Tu as gagné ${money(gain - bet)} !`)] });
       }
       games.set(interaction.user.id, gm);
@@ -186,9 +201,12 @@ module.exports = [
       if (Math.random() < 0.4) {
         const n = Math.floor(v.coins * rand(10, 25) / 100);
         v.coins -= n; u.coins += n;
+        const refund = insured(v) ? Math.floor(n / 2) : 0;
+        v.coins += refund;
         const prime = require('../features/collectif').claimBounty(interaction.guild.id, t.id, [interaction.user.id]);
         db.save();
-        interaction.reply({ embeds: [embed(`🥷 Coup réussi ! ${interaction.user} a volé ${money(n)} à ${t} 😈${prime ? `\n🎯 Et empoche la prime sur sa tête : ${money(prime)} !` : ''}`, cfg.COLOR_OK)] });
+        hooks.emit('stealWin', interaction.guild.id, interaction.user.id);
+        interaction.reply({ embeds: [embed(`🥷 Coup réussi ! ${interaction.user} a volé ${money(n)} à ${t} 😈${refund ? `\n🛡️ ${t} était assuré : l'assurance lui rembourse ${money(refund)}.` : ''}${prime ? `\n🎯 Et empoche la prime sur sa tête : ${money(prime)} !` : ''}`, cfg.COLOR_OK)] });
       } else {
         const fine = Math.min(u.coins, rand(50, 150));
         u.coins -= fine; v.coins += fine; db.save();

@@ -57,7 +57,7 @@ module.exports = [
       const e = embed()
         .setAuthor({ name: target.displayName, iconURL: target.displayAvatarURL() })
         .setThumbnail(target.displayAvatarURL({ size: 256 }))
-        .setTitle(`Niveau ${info.level} • #${rankOf(interaction.guild.id, target.id)} du serveur`)
+        .setTitle(`${require('../features/progress').titleOf(u) ? `${require('../features/progress').titleOf(u)} • ` : ''}Niveau ${info.level} • #${rankOf(interaction.guild.id, target.id)} du serveur`)
         .setDescription(`${bar(info.current, info.needed)}  **${fmt(info.current)} / ${fmt(info.needed)} XP**`)
         .addFields(
           { name: '✨ XP total', value: fmt(u.xp), inline: true },
@@ -67,6 +67,8 @@ module.exports = [
           { name: '🎙️ Temps en vocal', value: `${Math.floor(u.voiceMinutes / 60)} h ${u.voiceMinutes % 60} min`, inline: true },
           { name: '🎯 Prochain rôle', value: next ? `${next.name} (niv. ${next.level})` : 'Tous débloqués 👑', inline: true }
         );
+      const badges = require('../features/progress').badgeLine(u);
+      if (badges) e.addFields({ name: '🏅 Succès', value: badges });
       const v = target.voice;
       if (v?.channelId) {
         const status = afk.isDeaf(v) ? '😴 En sourdine : pas compté'
@@ -103,7 +105,8 @@ module.exports = [
       if (!top.length) return interaction.reply({ embeds: [embed('Personne au classement pour l\'instant. Parlez un peu ! 😄')] });
       const lines = top.map(([id, u], i) => {
         const val = type === 'xp' ? `niv. **${levelInfo(u.xp).level}** (${fmt(u.xp)} XP)` : type === 'coins' ? money(u.coins) : type === 'voiceMinutes' || type === 'wVoice' ? `**${Math.floor(u[type] / 60)} h ${u[type] % 60}**` : type === 'wXp' ? `**${fmt(u.wXp)}** XP` : `**${fmt(u.messages)}** msg`;
-        return `${medals[i] || `\`#${i + 1}\``} <@${id}> — ${val}`;
+        const t = require('../features/progress').titleOf(u);
+        return `${medals[i] || `\`#${i + 1}\``} <@${id}>${t ? ` *${t}*` : ''} — ${val}`;
       });
       const e = embed(lines.join('\n'), cfg.COLOR_GOLD).setTitle(`🏆 Classement — ${labels[type]}`);
       if (type === 'wXp' || type === 'wVoice') e.setFooter({ text: 'Remis à zéro le dimanche à 20h • top 3 = 1 500 / 800 / 400 pièces' });

@@ -7,6 +7,7 @@ const path = require('path');
 const cfg = require('../config');
 const db = require('../db');
 const { embed, ok, err, money, fmt, rand, isAdmin } = require('../utils');
+const hooks = require('../hooks');
 
 const CACHE = path.join(process.env.DATA_DIR || path.join(__dirname, '..', '..', 'data'), 'anime-pool.json');
 const G = {
@@ -187,6 +188,7 @@ module.exports = [
       const series = await Promise.race([seriesOf(c), sleep(4000).then(() => null)]);
       const key = `${Date.now().toString(36)}${rand(10, 99)}`;
       gs.rolls[key] = { id: c.id, at: Date.now(), by: i.user.id };
+      hooks.emit('roll', i.guild.id, i.user.id);
       for (const [k, v] of Object.entries(gs.rolls)) if (Date.now() - v.at > 10 * 60_000) delete gs.rolls[k];
       db.save();
       const until = Date.now() + G.CLAIM_WINDOW;
@@ -339,6 +341,7 @@ module.exports.buttons = {
       gs.owners[roll.id] = i.user.id;
       u.lastClaim = Date.now();
       db.save();
+      hooks.emit('claim', i.guild.id, i.user.id, 1, { rank: byId(roll.id)?.rank });
       const c = byId(roll.id);
       return i.update({ content: `💖 ${i.user} claim **${c?.name || 'ce perso'}** !`, embeds: c ? [card(c, c.series || seriesCache.get(c.id), i.user.id)] : [], components: [], allowedMentions: { users: [] } });
     }
@@ -360,3 +363,21 @@ module.exports._test = { isMinor, loadPool, rarityOf, SOURCES, setPool: (p) => {
 // Préchargement en arrière-plan au démarrage (sans bloquer le bot)
 setTimeout(() => loadPool().catch((e) => console.warn('[potes] persos :', e.message)), 20_000);
 module.exports._rates = { G, RARITY, pool: () => pool };
+
+// Pour les autres modules (combats, séries, enchères, menus)
+module.exports._api = { gstore, byId, ownedBy, findOwned, rarityOf, loadPool, card, seriesOf, RARITY, G, pool: () => pool };
+// 📚 Séries complètes : posséder tous les persos d'un anime (au moins 2 dans la liste) = bonus chaque jour avec /daily
+const SERIES_PER_PERSO = 100;
+function seriesProgress(gid, uid) {
+  const all = {};
+  for (const c of pool || []) if (c.series) (all[c.series] ??= []).push(c);
+  const owners = gstore(gid).owners;
+  return Object.entries(all).filter(([, l]) => l.length >= 2).map(([name, l]) => ({ name, size: l.length, have: l.filter((c) => owners[c.id] === uid).length, missing: l.filter((c) => owners[c.id] !== uid) }));
+}
+function seriesBonus(gid, uid) {
+  const done = seriesProgress(gid, uid).filter((s) => s.have === s.size);
+  return { done, total: done.reduce((t, s) => t + s.size * SERIES_PER_PERSO, 0) };
+}
+module.exports.seriesProgress = seriesProgress;
+module.exports.seriesBonus = seriesBonus;
+module.exports.SERIES_PER_PERSO = SERIES_PER_PERSO;

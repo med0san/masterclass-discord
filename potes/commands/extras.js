@@ -49,7 +49,7 @@ module.exports = [
       i.reply({
         embeds: [embed(
           `💰 Jackpot : ${money(weekly.jackpot(lot))}\n` +
-            `*(toutes les mises ×${weekly.LOTTERY.MULT} + ${money(weekly.LOTTERY.BONUS)} offerts par le serveur)*\n\n` +
+            (weekly.boosted(lot) ? `*(toutes les mises ×${weekly.LOTTERY.MULT} + ${money(weekly.LOTTERY.BONUS)} offerts par le serveur)*\n\n` : `*(juste les mises pour l'instant : dès **${weekly.LOTTERY.MIN_PLAYERS} joueurs**, le serveur les double et ajoute ${money(weekly.LOTTERY.BONUS)} !)*\n\n`) +
             `🎟️ Tickets vendus : **${total}** (${Object.keys(lot.tickets).length} joueur${Object.keys(lot.tickets).length > 1 ? 's' : ''})\n` +
             `🙋 Tes tickets : **${mine}**${total ? ` → **${Math.round((mine / total) * 100)} %** de chances` : ''}\n` +
             (ts ? `⏰ Tirage <t:${ts}:R> (<t:${ts}:f>)` : '') + last,

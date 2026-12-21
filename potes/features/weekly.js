@@ -10,7 +10,7 @@ const DRAW_HOUR = 20; // résultats de la semaine (dimanche)
 const LOTTERY_DAY = 'Mon'; // tirage de la loterie : lundi…
 const LOTTERY_HOUR = 17; // … à 17h
 const WEEK_REWARDS = [1500, 800, 400];
-const LOTTERY = { PRICE: 100, MAX_PER_WEEK: 50, BONUS: 5000, MULT: 2 }; // jackpot = mises × 2 + 5000
+const LOTTERY = { PRICE: 100, MAX_PER_WEEK: 50, BONUS: 5000, MULT: 2, MIN_PLAYERS: 3 }; // jackpot = mises × 2 + 5000
 
 function parisNow(date = new Date()) {
   const parts = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Paris', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short', hour12: false }).formatToParts(date);
@@ -29,7 +29,10 @@ function lottery(guildId) {
   g.lottery ??= { tickets: {}, pot: 0 };
   return g.lottery;
 }
-const jackpot = (lot) => (lot.pot > 0 ? lot.pot * LOTTERY.MULT + LOTTERY.BONUS : 0);
+// Le jackpot n'est boosté (mises ×2 + 5 000) qu'à partir de 3 joueurs : sinon le gagnant récupère juste les mises
+const lotPlayers = (lot) => Object.values(lot.tickets || {}).filter((n) => n > 0).length;
+const boosted = (lot) => lotPlayers(lot) >= LOTTERY.MIN_PLAYERS;
+const jackpot = (lot) => (lot.pot > 0 ? (boosted(lot) ? lot.pot * LOTTERY.MULT + LOTTERY.BONUS : lot.pot) : 0);
 
 async function drawLottery(guild) {
   const lot = lottery(guild.id);
@@ -154,4 +157,4 @@ function start(client) {
   setInterval(() => tick(client).catch((e) => console.error('[potes] hebdo', e)), 60_000);
 }
 
-module.exports = { start, tick, lottery, jackpot, drawLottery, weeklyResults, wrappedServer, wrappedMember, parisNow, LOTTERY, WEEK_REWARDS, DRAW_HOUR, LOTTERY_DAY, LOTTERY_HOUR };
+module.exports = { start, tick, lottery, jackpot, drawLottery, weeklyResults, wrappedServer, wrappedMember, parisNow, LOTTERY, WEEK_REWARDS, DRAW_HOUR, LOTTERY_DAY, LOTTERY_HOUR , boosted, lotPlayers };

@@ -8,16 +8,16 @@ const CATEGORY = '🤖-BOT';
 const LIST = [
   // [clé, emoji, nom, sujet du salon]
   ['announces', '📢', 'annonces-bot', 'Résultats du dimanche 20h, Wrapped de fin d\'année'],
-  ['events', '⚡', 'evenements', 'Drops de pièces, boss (/attaquer), questions éclair, pluies de pièces'],
+  ['events', '⚡', 'evenements', 'Drops de pièces, boss (/attaquer), questions éclair, devine le perso, pluies de pièces'],
   ['levels', '🆙', 'niveaux', 'Les montées de niveau de tout le monde'],
-  ['ranks', '🏆', 'classements', '/rang • /classement • /potes • /duos • /wrapped'],
-  ['economy', '💰', 'economie', '/daily • /travail • /solde • /donner • /boutique • /cagnotte'],
-  ['bank', '🏛️', 'banque', '/banque (perso, à l\'abri des vols) • /alliance (banque commune) • /investir (placements)'],
+  ['ranks', '🏆', 'classements', '/rang • /classement • /succes • /potes • /duos • /wrapped'],
+  ['economy', '💰', 'economie', '/daily • /travail • /quetes • /solde • /donner • /boutique • /titre • /cagnotte'],
+  ['bank', '🏛️', 'banque', '/banque (perso, à l\'abri des vols) • /alliance (banque commune) • /investir • /assurance • /preter • /dette'],
   ['lottery', '🎟️', 'loterie', '/loterie • tirage le lundi à 17h'],
   ['market', '📈', 'bourse', '/bourse • achète les actions de tes potes'],
   ['casino', '🎰', 'casino', '/coffre • /gratter • /roue • /fusee • /machine • /blackjack • /pileouface'],
   ['heists', '🏦', 'braquages', '/braquage • /volbande • /pari • /vol • /duel • /prime'],
-  ['gacha', '🎴', 'roll-anime', '/roll • /index • /collection • /vendreperso • /echangeperso'],
+  ['gacha', '🎴', 'roll-anime', '/roll • /index • /collection • /series • /combat • /enchere • /vendreperso • /echangeperso'],
   ['fun', '😂', 'fun', '/8ball • /de • /choix • /tupreferes • /pfc • /note • /ship • /blague'],
   ['gaming', '🎮', 'gaming', '/lfg • /equipes • /quoijouer'],
   ['counting', '🔢', 'compteur', 'On compte 1, 2, 3… chacun son tour. Une erreur = retour à 0 !'],
@@ -42,7 +42,7 @@ function serverSep(guild) {
 async function run(client) {
   for (const guild of homeGuilds(client)) {
     const g = db.guild(guild.id);
-    if (g.config.botChannelsV3) continue; // V3 : ajoute les salons qui manquent (idées…)
+    if (g.config.botChannelsV4) continue; // V4 : met à jour les sujets des salons (nouvelles commandes)
     g.config.channels ??= {};
     const sep = serverSep(guild);
     let cat = guild.channels.cache.find((c) => c.type === ChannelType.GuildCategory && c.name === CATEGORY);
@@ -63,6 +63,7 @@ async function run(client) {
     g.config.botChannelsV1 = true;
     g.config.botChannelsV2 = true;
     g.config.botChannelsV3 = true;
+    g.config.botChannelsV4 = true;
     db.save();
     console.log(`🤖 [potes] ${guild.name} : catégorie BOT, ${made.length} salon(s) ajouté(s)`);
     // Petit mot d'accueil dans chaque salon pour expliquer à quoi il sert

@@ -178,6 +178,8 @@ module.exports.buttons = {
         u.coins += extra;
       }
       u.traitorUntil = Date.now() + al.RULES.TRAITOR_DAYS * 86_400_000;
+      require('../hooks').emit('betray', gid, me);
+      require('../hooks').emit('betrayed', gid, p);
       al.remove(gid, a);
       await i.update({ embeds: [ok(`🗡️ Trahison réussie : +${money(loot + extra)}`)], components: [] });
       await i.channel.send({

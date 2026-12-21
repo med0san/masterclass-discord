@@ -5,27 +5,32 @@ const db = require('../db');
 const { embed, ok, err, money, fmt, rand, isAdmin, cooldownLeft } = require('../utils');
 const events = require('../features/events');
 const alliance = require('../features/alliance');
+const hooks = require('../hooks');
 const { homeGuilds, isHome } = require('../home');
 
 const MIN = 60_000, DAY = 86_400_000;
 const id6 = () => Math.random().toString(36).slice(2, 8);
 const broke = (i, need, have) => i.reply({ embeds: [err(`Il te faut ${money(need)}, tu as ${money(have)}.`)], flags: MessageFlags.Ephemeral });
 const weighted = (table) => { let r = Math.random() * table.reduce((s, t) => s + t[0], 0); for (const t of table) { r -= t[0]; if (r < 0) return t; } return table[table.length - 1]; };
+// ⚡ Heure folle : tous les gains du casino sont doublés
+const crazy = (gid) => (events.crazyOn(gid) ? 2 : 1);
+const crazyTag = (gid) => (events.crazyOn(gid) ? '\n⚡ **HEURE FOLLE : gain doublé !**' : '');
 const parisDay = () => new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris' }).format(new Date());
 
 // ---------- 🧰 Coffre mystère ----------
 const CHEST = { PRICE: 500, CD: 10 * MIN };
 const CHEST_TABLE = [ // [poids, min, max, texte]
-  [65, 25, 150, '🪨 Quelques cailloux et des pièces'],
-  [25, 150, 450, '📦 Un petit butin'],
-  [8, 500, 1200, '💰 Un beau magot !'],
-  [2, CHEST.PRICE * 50, CHEST.PRICE * 50, '💎💎💎 **LE JACKPOT ×50 !!!**'],
+  // Réglé pour rendre ~95 % de la mise en moyenne (le casino ne crée plus d'argent sur la durée)
+  [66, 25, 150, '🪨 Quelques cailloux et des pièces'],
+  [25, 200, 500, '📦 Un petit butin'],
+  [8, 600, 1400, '💰 Un beau magot !'],
+  [1, CHEST.PRICE * 50, CHEST.PRICE * 50, '💎💎💎 **LE JACKPOT ×50 !!!**'],
 ];
 
 // ---------- 🎟️ Grattage ----------
 const SCRATCH = { PRICE: 200, CD: 3 * MIN };
 const SYMBOLS = [ // [symbole, gain si 3 identiques, probabilité de gagner avec]
-  ['💎', 20000, 0.003], ['7️⃣', 5000, 0.012], ['🍒', 1000, 0.05], ['🍋', 400, 0.12], ['⭐', 200, 0.15],
+  ['💎', 20000, 0.002], ['7️⃣', 5000, 0.008], ['🍒', 1000, 0.04], ['🍋', 400, 0.1], ['⭐', 200, 0.15], // ~95 % rendu en moyenne
 ];
 // Tickets en cours, gardés dans les données (survivent à un redémarrage), effacés au bout de 24 h
 const scratchStore = (gid) => { const g = db.guild(gid); g.scratches ??= {}; for (const [k, s] of Object.entries(g.scratches)) if (Date.now() - (s.at || 0) > 86_400_000) delete g.scratches[k]; return g.scratches; };
@@ -85,7 +90,8 @@ const betText = (bet) => `<@${bet.a}> parie ${money(bet.mise)} contre <@${bet.b}
   (bet.accepted ? `💰 Cagnotte : ${money(bet.mise * 2)}\nLes deux cliquent sur le gagnant (ou un admin tranche). Les deux cliquent « Annuler » pour rembourser.` : `<@${bet.b}>, tu relèves le défi ?`);
 
 // ---------- 🏦 Braquage ----------
-const HEIST = { MIN_P: 2, MAX_P: 5, WAIT: 2 * MIN, BASE: 0.35, PER: 0.1, ALLY_BONUS: 0.1, MULT: 3 };
+const HEIST = { MIN_P: 2, MAX_P: 5, WAIT: 2 * MIN, BASE: 0.35, PER: 0.1, ALLY_BONUS: 0.1, MULT: 2, CD: 3600_000 }; // 1 braquage par heure et par joueur
+const heistWait = (gid, uid) => cooldownLeft(db.user(gid, uid).lastHeist, HEIST.CD);
 // Braquages en cours, gardés dans les données (survivent à un redémarrage)
 const heistStore = (gid) => { const g = db.guild(gid); g.heists ??= {}; return g.heists; };
 // Deux alliés dans la même équipe = +10 % de réussite
@@ -119,7 +125,8 @@ async function runHeist(guild, id) {
   for (const u of crew) {
     const usr = db.user(guild.id, u);
     usr.coins -= h.mise;
-    if (win) usr.coins += h.mise * HEIST.MULT;
+    usr.lastHeist = Date.now();
+    if (win) { usr.coins += h.mise * HEIST.MULT; hooks.emit('heistWin', guild.id, u); }
   }
   db.save();
   const text = win
@@ -173,8 +180,11 @@ async function runGang(guild, id) {
     for (const m of h.crew) db.user(guild.id, m).coins += part;
     db.guild(guild.id).lastGangs ??= {};
     db.guild(guild.id).lastGangs[h.target] = { crew: [...h.crew], part, at: now };
+    const refund = (v.insuredUntil || 0) > now ? Math.floor((part * n) / 2) : 0;
+    v.coins += refund;
+    for (const m of h.crew) hooks.emit('stealWin', guild.id, m);
     const prime = require('../features/collectif').claimBounty(guild.id, h.target, h.crew);
-    text = `💰💰 **COUP RÉUSSI !** (${Math.round(chance * 100)} %)\nLa bande dépouille <@${h.target}> de ${money(part * n)} : ${money(part)} chacun pour ${h.crew.map((u) => `<@${u}>`).join(' ')} 😈${prime ? `\n🎯 Et la prime sur sa tête (${money(prime)}) est partagée !` : ''}`;
+    text = `💰💰 **COUP RÉUSSI !** (${Math.round(chance * 100)} %)\nLa bande dépouille <@${h.target}> de ${money(part * n)} : ${money(part)} chacun pour ${h.crew.map((u) => `<@${u}>`).join(' ')} 😈${refund ? `\n🛡️ <@${h.target}> était assuré : l'assurance lui rembourse ${money(refund)}.` : ''}${prime ? `\n🎯 Et la prime sur sa tête (${money(prime)}) est partagée !` : ''}`;
     color = cfg.COLOR_OK;
   } else {
     let total = 0;
@@ -303,7 +313,7 @@ module.exports = [
     },
   },
   {
-    data: new SlashCommandBuilder().setName('coffre').setDescription(`🧰 Coffre mystère à ${CHEST.PRICE} pièces : 1 chance sur 50 de gagner ×50 !`),
+    data: new SlashCommandBuilder().setName('coffre').setDescription(`🧰 Coffre mystère à ${CHEST.PRICE} pièces : 1 chance sur 100 de gagner ×50 !`),
     execute(i) {
       const u = db.user(i.guild.id, i.user.id);
       const left = cooldownLeft(u.lastChest || 0, CHEST.CD);
@@ -311,10 +321,14 @@ module.exports = [
       if (u.coins < CHEST.PRICE) return broke(i, CHEST.PRICE, u.coins);
       u.lastChest = Date.now();
       const [, a, b, label] = weighted(CHEST_TABLE);
-      const gain = rand(a, b);
+      const base = rand(a, b);
+      const gain = base * crazy(i.guild.id);
       u.coins += gain - CHEST.PRICE;
       db.save();
-      i.reply({ embeds: [embed(`${label}\n\nTu ouvres le coffre… **+${fmt(gain)}** ${cfg.CURRENCY}\nSolde : ${money(u.coins)}`, gain >= CHEST.PRICE * 50 ? cfg.COLOR_GOLD : gain > CHEST.PRICE ? cfg.COLOR_OK : cfg.COLOR).setTitle('🧰 Coffre mystère')] });
+      hooks.emit('chest', i.guild.id, i.user.id);
+      if (base >= CHEST.PRICE * 50) hooks.emit('chestJackpot', i.guild.id, i.user.id);
+      if (gain > CHEST.PRICE) hooks.emit('casinoWin', i.guild.id, i.user.id);
+      i.reply({ embeds: [embed(`${label}\n\nTu ouvres le coffre… **+${fmt(gain)}** ${cfg.CURRENCY}${crazyTag(i.guild.id)}\nSolde : ${money(u.coins)}`, gain >= CHEST.PRICE * 50 ? cfg.COLOR_GOLD : gain > CHEST.PRICE ? cfg.COLOR_OK : cfg.COLOR).setTitle('🧰 Coffre mystère')] });
     },
   },
   {
@@ -326,6 +340,10 @@ module.exports = [
       if (u.coins < SCRATCH.PRICE) return broke(i, SCRATCH.PRICE, u.coins);
       u.lastScratch = Date.now();
       const s = { ...makeGrid(), revealed: Array(9).fill(false), user: i.user.id, done: false, at: Date.now() };
+      s.prize *= crazy(i.guild.id);
+      hooks.emit('scratch', i.guild.id, i.user.id);
+      if (s.prize > SCRATCH.PRICE) hooks.emit('casinoWin', i.guild.id, i.user.id);
+      if (s.prize >= 20000) hooks.emit('scratchJackpot', i.guild.id, i.user.id);
       u.coins += s.prize - SCRATCH.PRICE; // payé tout de suite (rien n'est perdu si le bot redémarre)
       db.save();
       const id = id6();
@@ -341,10 +359,12 @@ module.exports = [
       const today = parisDay();
       if (u.lastWheel === today) return i.reply({ embeds: [err('Tu as déjà tourné la roue aujourd\'hui. Reviens demain 🎡')], flags: MessageFlags.Ephemeral });
       u.lastWheel = today;
-      const [, gain, label] = weighted(WHEEL);
+      const [, base, label] = weighted(WHEEL);
+      const gain = base * crazy(i.guild.id);
       u.coins += gain;
       db.save();
-      i.reply({ embeds: [embed(`🎡 La roue tourne… tourne… et s'arrête sur…\n\n${label} **+${fmt(gain)}** ${cfg.CURRENCY}\nSolde : ${money(u.coins)}`, gain >= 2000 ? cfg.COLOR_GOLD : cfg.COLOR).setTitle('🎡 Roue de la fortune')] });
+      hooks.emit('wheel', i.guild.id, i.user.id);
+      i.reply({ embeds: [embed(`🎡 La roue tourne… tourne… et s'arrête sur…\n\n${label} **+${fmt(gain)}** ${cfg.CURRENCY}${crazyTag(i.guild.id)}\nSolde : ${money(u.coins)}`, gain >= 2000 ? cfg.COLOR_GOLD : cfg.COLOR).setTitle('🎡 Roue de la fortune')] });
     },
   },
   {
@@ -367,12 +387,14 @@ module.exports = [
     },
   },
   {
-    data: new SlashCommandBuilder().setName('braquage').setDescription('🏦 Braquage en équipe (2 à 5) : réussi = mise ×3 pour tous, raté = tout le monde perd')
+    data: new SlashCommandBuilder().setName('braquage').setDescription('🏦 Braquage en équipe (2 à 5) : réussi = mise ×2 pour tous, raté = tout le monde perd')
       .addIntegerOption((o) => o.setName('mise').setDescription('Mise de chaque braqueur').setRequired(true).setMinValue(50)),
     async execute(i) {
       const mise = i.options.getInteger('mise');
       const u = db.user(i.guild.id, i.user.id);
       if (u.coins < mise) return broke(i, mise, u.coins);
+      const wait = heistWait(i.guild.id, i.user.id);
+      if (wait) return i.reply({ embeds: [err(`🚓 Tu te fais discret après ton dernier braquage. Prochain dans **${wait}**.`)], flags: MessageFlags.Ephemeral });
       const id = id6();
       const h = { boss: i.user.id, mise, crew: [i.user.id], until: Date.now() + HEIST.WAIT, channelId: i.channel.id, done: false };
       heistStore(i.guild.id)[id] = h;
@@ -524,13 +546,14 @@ module.exports = [
     data: new SlashCommandBuilder().setName('evenement').setDescription('⚡ (Admin) Lancer un événement tout de suite')
       .addStringOption((o) => o.setName('type').setDescription('Lequel').setRequired(true).addChoices(
         { name: '💰 Drop de pièces', value: 'drop' }, { name: '🌧️ Pluie en vocal', value: 'pluie' },
-        { name: '👹 Boss', value: 'boss' }, { name: '🧠 Question éclair', value: 'question' }))
+        { name: '👹 Boss', value: 'boss' }, { name: '🧠 Question éclair', value: 'question' },
+        { name: '🎴 Devine le perso', value: 'devine' }, { name: '⚡ Heure folle (casino ×2)', value: 'folle' }))
       .addIntegerOption((o) => o.setName('montant').setDescription('Combien (drop, question : le gain • boss : le butin total • pluie : par personne)').setMinValue(100).setMaxValue(10_000_000))
       .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
     async execute(i) {
       if (!isAdmin(i.member)) return i.reply({ embeds: [err('Réservé aux admins.')], flags: MessageFlags.Ephemeral });
       const type = i.options.getString('type');
-      const run = { drop: events.startDrop, pluie: events.startRain, boss: events.startBoss, question: events.startQuestion }[type];
+      const run = { drop: events.startDrop, pluie: events.startRain, boss: events.startBoss, question: events.startQuestion, devine: events.startGuess, folle: (g, n) => events.startCrazy(g, n && n <= 600 ? n : undefined) }[type];
       await i.deferReply({ flags: MessageFlags.Ephemeral });
       const amount = i.options.getInteger('montant') ?? undefined;
       const res = await run(i.guild, amount);
@@ -665,6 +688,8 @@ module.exports.buttons = {
       if (h.crew.length >= HEIST.MAX_P) return i.reply({ content: 'L\'équipe est complète.', flags: MessageFlags.Ephemeral });
       const u = db.user(i.guild.id, i.user.id);
       if (u.coins < h.mise) return broke(i, h.mise, u.coins);
+      const wait = heistWait(i.guild.id, i.user.id);
+      if (wait) return i.reply({ content: `🚓 Tu te fais discret après ton dernier braquage. Prochain dans **${wait}**.`, flags: MessageFlags.Ephemeral });
       h.crew.push(i.user.id);
       db.save();
       await i.deferUpdate(); // on répond à Discord tout de suite (sinon « échec de l'interaction » si le bot est lent)

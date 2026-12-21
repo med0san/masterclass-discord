@@ -87,6 +87,7 @@ async function voiceTick(client) {
         const u = db.user(guild.id, m.id);
         u.voiceMinutes++;
         u.wVoice = (u.wVoice || 0) + 1; // compteur de la semaine
+        require('../hooks').emit('voiceMin', guild.id, m.id);
         addXp(m, cfg.XP_PER_VOICE_MIN, ch);
       }
     }

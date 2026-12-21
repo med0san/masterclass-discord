@@ -20,23 +20,27 @@ const { homeGuilds, isHome } = require('./home');
 
 const commands = new Map();
 const buttons = {};
-for (const file of ['voc', 'setup', 'config', 'levels', 'economy', 'extras', 'fortune', 'alliance', 'gacha', 'collectif', 'banque', 'fun', 'gaming', 'utility', 'taux']) {
+for (const file of ['voc', 'setup', 'config', 'levels', 'economy', 'extras', 'fortune', 'alliance', 'gacha', 'collectif', 'banque', 'fun', 'gaming', 'utility', 'taux', 'gacha2', 'progress']) {
   const mod = require(`./commands/${file}`);
   for (const c of mod) commands.set(c.data.name, c);
   Object.assign(buttons, mod.buttons || {});
 }
 buttons.afk = (i, args) => afk.handle(i, args);
+const panels = require('./features/panels');
+const progress = require('./features/progress');
+const hooks = require('./hooks');
+buttons.panel = panels.makeButtons(commands).panel;
 // Le salon de chaque commande (catégorie BOT, voir features/botchannels.js)
 const CHANNEL_OF = {};
 for (const [key, names] of Object.entries({
   casino: ['coffre', 'gratter', 'roue', 'fusee', 'machine', 'blackjack', 'pileouface'],
-  economy: ['daily', 'travail', 'solde', 'donner', 'boutique', 'cagnotte'],
-  bank: ['banque', 'alliance', 'investir'],
+  economy: ['daily', 'travail', 'solde', 'donner', 'boutique', 'cagnotte', 'quetes', 'titre'],
+  bank: ['banque', 'alliance', 'investir', 'assurance', 'preter', 'dette'],
   lottery: ['loterie'],
   market: ['bourse'],
   heists: ['braquage', 'volbande', 'pari', 'vol', 'duel', 'prime'],
-  gacha: ['roll', 'collection', 'vendreperso', 'echangeperso', 'donnerperso', 'index'],
-  ranks: ['rang', 'classement', 'potes', 'duos', 'wrapped'],
+  gacha: ['roll', 'collection', 'vendreperso', 'echangeperso', 'donnerperso', 'index', 'combat', 'series', 'enchere'],
+  ranks: ['rang', 'classement', 'potes', 'duos', 'wrapped', 'succes'],
   fun: ['8ball', 'de', 'choix', 'tupreferes', 'pfc', 'note', 'ship', 'blague', 'sondage'],
   birthdays: ['anniv'],
   ideas: ['idee'],
@@ -111,6 +115,10 @@ function makeClient(privileged) {
     events.start(c);
     const fortune = require('./commands/fortune');
     setInterval(() => fortune.tick(c).catch((e) => console.error('[potes] braquages', e)), 15_000);
+    const gacha2 = require('./commands/gacha2');
+    setInterval(() => gacha2.tick(c).catch((e) => console.error('[potes] enchères', e)), 15_000);
+    progress.start(c);
+    panels.startAll(c).catch((e) => console.error('[potes] menus', e));
     timers.start(c);
   });
 
@@ -163,12 +171,15 @@ function makeClient(privileged) {
 
   c.on(Events.MessageCreate, async (message) => {
     if (message.guild && !isHome(message.guild)) return;
-    if (!backup.isLive() || !message.guild || message.author.bot || !message.member) return;
+    if (!backup.isLive() || !message.guild) return;
+    panels.onMessage(message); // le menu de commandes redescend en bas du salon
+    if (message.author.bot || !message.member) return;
     afk.markActive(message.member);
     try {
       if (await events.onMessage(message)) return;
       if (await counting.onMessage(message)) return;
       await xp.onMessage(message);
+      hooks.emit('message', message.guild.id, message.author.id);
     } catch (e) { console.error('[potes] message', e); }
   });
   c.on(Events.VoiceStateUpdate, (o, n) => {

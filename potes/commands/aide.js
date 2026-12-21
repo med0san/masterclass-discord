@@ -43,7 +43,7 @@ const PAGES = {
     '⚡ **Heure folle** : une fois par jour, 1 h où tous les gains du casino sont **doublés**. C\'est LE moment pour jouer.\n\n' +
     '**Loterie** (salon 🎟️ loterie) : `/loterie` 100 le ticket, 50 max • tirage **le lundi à 17h** • dès 3 joueurs, le serveur double les mises et ajoute 5 000'],
   crime: ['🏦 Braquages et vols', () =>
-    '(salon 🏦 braquages)\n🏦 `/braquage` en équipe de 2 à 5 : réussi = mise ×2 pour tous (1 par heure) • à 5 avec des alliés : 95 % de réussite\n🥷 `/volbande` vol en bande organisée • 🚓 `/vol` en solo (40 %)\n⚔️ `/duel` • 🤝 `/pari` • 🎯 `/prime` sur la tête d\'un pote\n\n🛡️ Pour te protéger : `/banque`, `/assurance`, et le bouton **Se défendre** quand une bande t\'attaque'],
+    '(salon 🏦 braquages)\n🏦 `/braquage` en équipe de 2 à 5 : réussi = mise ×2 pour tous (moins si tu enchaînes dans l'heure) • à 5 avec des alliés : 95 % de réussite\n🥷 `/volbande` vol en bande organisée • 🚓 `/vol` en solo (40 %)\n⚔️ `/duel` • 🤝 `/pari` • 🎯 `/prime` sur la tête d\'un pote\n\n🛡️ Pour te protéger : `/banque`, `/assurance`, et le bouton **Se défendre** quand une bande t\'attaque'],
   anime: ['🎴 Roll anime', () =>
     '(salon 🎴 roll-anime)\n🎲 `/roll` 6 gratuits par heure • 💖 claim en 2 min (1 claim toutes les 2 h)\n📖 `/index` tous les persos • 🎴 `/collection` • 📚 `/series` complète un anime = bonus chaque jour\n⚔️ `/combat` tes 3 meilleurs persos contre les siens • 🔨 `/enchere` • 💰 `/vendreperso` • 🔄 `/echangeperso` • 🎁 `/donnerperso`'],
   levels: ['🆙 Niveaux, classements et succès', () =>

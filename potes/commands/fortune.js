@@ -90,8 +90,12 @@ const betText = (bet) => `<@${bet.a}> parie ${money(bet.mise)} contre <@${bet.b}
   (bet.accepted ? `💰 Cagnotte : ${money(bet.mise * 2)}\nLes deux cliquent sur le gagnant (ou un admin tranche). Les deux cliquent « Annuler » pour rembourser.` : `<@${bet.b}>, tu relèves le défi ?`);
 
 // ---------- 🏦 Braquage ----------
-const HEIST = { MIN_P: 2, MAX_P: 5, WAIT: 2 * MIN, BASE: 0.35, PER: 0.1, ALLY_BONUS: 0.1, MULT: 2, CD: 3600_000 }; // 1 braquage par heure et par joueur
-const heistWait = (gid, uid) => cooldownLeft(db.user(gid, uid).lastHeist, HEIST.CD);
+const HEIST = { MIN_P: 2, MAX_P: 5, WAIT: 2 * MIN, BASE: 0.35, PER: 0.1, ALLY_BONUS: 0.1, MULT: 2, FATIGUE: [2, 1.5, 1.25, 1.1] };
+// 😮‍💨 Fatigue : tout le monde peut toujours rejoindre, mais enchaîner les braquages rapporte moins.
+// 1er braquage de l'heure : ×2 • 2e : ×1,5 • 3e : ×1,25 • 4e et plus : ×1,1
+const recentHeists = (gid, uid) => { const u = db.user(gid, uid); u.heistTimes = (u.heistTimes || []).filter((t) => Date.now() - t < 3600_000); return u.heistTimes.length; };
+const heistMult = (gid, uid) => HEIST.FATIGUE[Math.min(recentHeists(gid, uid), HEIST.FATIGUE.length - 1)];
+const fmtMult = (m) => `×${String(m).replace('.', ',')}`;
 // Braquages en cours, gardés dans les données (survivent à un redémarrage)
 const heistStore = (gid) => { const g = db.guild(gid); g.heists ??= {}; return g.heists; };
 // Deux alliés dans la même équipe = +10 % de réussite
@@ -101,9 +105,9 @@ const heistRow = (id, done) => [new ActionRowBuilder().addComponents(
   new ButtonBuilder().setCustomId(`braq:join:${id}`).setLabel('Je suis de la partie').setEmoji('🔫').setStyle(ButtonStyle.Danger).setDisabled(done),
   new ButtonBuilder().setCustomId(`braq:go:${id}`).setLabel('Lancer le braquage').setEmoji('🚨').setStyle(ButtonStyle.Success).setDisabled(done))];
 const heistText = (h, gid) => `🏦 <@${h.boss}> monte un braquage ! Mise : ${money(h.mise)} chacun.\n` +
-  `👥 Équipe (${h.crew.length}/${HEIST.MAX_P}) : ${h.crew.map((u) => `<@${u}>`).join(' ')}\n` +
+  `👥 Équipe (${h.crew.length}/${HEIST.MAX_P}) : ${h.crew.map((u) => { const m = heistMult(gid, u); return `<@${u}>${m < HEIST.MULT ? ` (😮‍💨 ${fmtMult(m)})` : ''}`; }).join(' ')}\n` +
   `🎯 Chance de réussite : **${Math.round(heistChance(h.crew.length, alliedPair(gid, h.crew)) * 100)} %** (plus on est, mieux c'est • 🤝 +10 % si deux alliés sont dans l'équipe)\n` +
-  `💰 Si ça passe : chacun repart avec ${money(h.mise * HEIST.MULT)}. Sinon tout le monde perd sa mise.\n` +
+  `💰 Si ça passe : chacun repart avec ${money(h.mise * HEIST.MULT)} (😮‍💨 moins si tu as déjà braqué dans l'heure). Sinon tout le monde perd sa mise.\n` +
   `Il faut au moins ${HEIST.MIN_P} braqueurs. Départ automatique <t:${Math.floor(h.until / 1000)}:R>.`;
 async function runHeist(guild, id) {
   const store = heistStore(guild.id);
@@ -122,15 +126,18 @@ async function runHeist(guild, id) {
   }
   const chance = heistChance(crew.length, alliedPair(guild.id, crew));
   const win = Math.random() < chance;
+  const paid = {};
   for (const u of crew) {
     const usr = db.user(guild.id, u);
+    const mult = heistMult(guild.id, u);
     usr.coins -= h.mise;
     usr.lastHeist = Date.now();
-    if (win) { usr.coins += h.mise * HEIST.MULT; hooks.emit('heistWin', guild.id, u); }
+    usr.heistTimes.push(Date.now());
+    if (win) { paid[u] = Math.floor(h.mise * mult); usr.coins += paid[u]; hooks.emit('heistWin', guild.id, u); }
   }
   db.save();
   const text = win
-    ? `💰💰💰 **BRAQUAGE RÉUSSI !** (${Math.round(chance * 100)} % de chances)\n${crew.map((u) => `<@${u}>`).join(' ')} repartent chacun avec ${money(h.mise * HEIST.MULT)} !`
+    ? `💰💰💰 **BRAQUAGE RÉUSSI !** (${Math.round(chance * 100)} % de chances)\n${crew.map((u) => `<@${u}> +${money(paid[u])}`).join('\n')}`
     : `🚨 **LA POLICE ÉTAIT LÀ !** (${Math.round(chance * 100)} % de chances)\n${crew.map((u) => `<@${u}>`).join(' ')} perdent chacun ${money(h.mise)}.`;
   await msg?.edit({ embeds: [embed(text, win ? cfg.COLOR_OK : cfg.COLOR_ERR).setTitle('🏦 Braquage')], components: [], allowedMentions: { users: [] } }).catch(() => {});
 }
@@ -394,8 +401,6 @@ module.exports = [
       const mise = i.options.getInteger('mise');
       const u = db.user(i.guild.id, i.user.id);
       if (u.coins < mise) return broke(i, mise, u.coins);
-      const wait = heistWait(i.guild.id, i.user.id);
-      if (wait) return i.reply({ embeds: [err(`🚓 Tu te fais discret après ton dernier braquage. Prochain dans **${wait}**.`)], flags: MessageFlags.Ephemeral });
       const id = id6();
       const h = { boss: i.user.id, mise, crew: [i.user.id], until: Date.now() + HEIST.WAIT, channelId: i.channel.id, done: false };
       heistStore(i.guild.id)[id] = h;
@@ -689,13 +694,12 @@ module.exports.buttons = {
       if (h.crew.length >= HEIST.MAX_P) return i.reply({ content: 'L\'équipe est complète.', flags: MessageFlags.Ephemeral });
       const u = db.user(i.guild.id, i.user.id);
       if (u.coins < h.mise) return broke(i, h.mise, u.coins);
-      const wait = heistWait(i.guild.id, i.user.id);
-      if (wait) return i.reply({ content: `🚓 Tu te fais discret après ton dernier braquage. Prochain dans **${wait}**.`, flags: MessageFlags.Ephemeral });
       h.crew.push(i.user.id);
       db.save();
       await i.deferUpdate(); // on répond à Discord tout de suite (sinon « échec de l'interaction » si le bot est lent)
       await i.message.edit({ embeds: [embed(heistText(h, i.guild.id), 0x2c3e50).setTitle('🏦 Braquage')], components: heistRow(id), allowedMentions: { users: [] } }).catch(() => {});
-      await i.followUp({ content: `🔫 Tu es dans l'équipe ! (${h.crew.length}/${HEIST.MAX_P})`, flags: MessageFlags.Ephemeral }).catch(() => {});
+      const fm = heistMult(i.guild.id, i.user.id);
+      await i.followUp({ content: `🔫 Tu es dans l'équipe ! (${h.crew.length}/${HEIST.MAX_P})${fm < HEIST.MULT ? `\n😮‍💨 Tu as déjà braqué dans l'heure : si ça passe, tu repars avec ta mise ${fmtMult(fm)}.` : ''}`, flags: MessageFlags.Ephemeral }).catch(() => {});
       if (h.crew.length >= HEIST.MAX_P) runHeist(i.guild, id).catch(() => {});
       return;
     }

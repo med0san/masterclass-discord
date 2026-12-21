@@ -30,7 +30,9 @@ async function startDrop(guild, amount = pick([1000, 1500, 2000, 3000, 3000, 500
   const ch = eventChannel(guild);
   if (!ch) return null;
   const msg = await ch.send({
-    embeds: [embed(`💰 Un coffre de ${money(amount)} vient de tomber !\nLe premier qui clique le garde.`, cfg.COLOR_GOLD).setTitle('🎁 Drop de pièces')],
+    content: amount >= 20000 ? '@everyone 🔥🔥🔥' : undefined,
+    allowedMentions: amount >= 20000 ? { parse: ['everyone'] } : undefined,
+    embeds: [embed(`💰 Un coffre de ${money(amount)} vient de tomber !\nLe premier qui clique le garde.`, cfg.COLOR_GOLD).setTitle(amount >= 20000 ? '🔥 MÉGA DROP 🔥' : '🎁 Drop de pièces')],
     components: [new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId('ev:drop').setLabel('Attraper !').setEmoji('🫳').setStyle(ButtonStyle.Success))],
   }).catch(() => null);
   if (msg) { L(guild.id).drop = { messageId: msg.id, amount, taken: false }; db.save(); }
@@ -69,19 +71,19 @@ function bossEmbed(b, end) {
   const topDmg = Object.entries(b.dmg).sort((a, c) => c[1] - a[1]).slice(0, 5).map(([id, d], i) => `${['🥇', '🥈', '🥉', '4.', '5.'][i]} <@${id}> — ${fmt(d)}`).join('\n') || '*personne n\'a encore tapé*';
   return embed(
     `${b.desc}\n\n${hpBar(b.hp, b.max)}\n**${fmt(b.hp)} / ${fmt(b.max)} PV**\n\n` +
-      (end || `⚔️ Tapez-le avec \`/attaquer\` (toutes les ${BOSS.COOLDOWN_S} s) !\n💰 Butin : ${money(BOSS.LOOT)} partagé selon les dégâts + ${money(BOSS.LAST_HIT)} pour le coup final\n⏰ Il s'enfuit <t:${Math.floor(b.until / 1000)}:R>`) +
+      (end || `⚔️ Tapez-le avec \`/attaquer\` (toutes les ${BOSS.COOLDOWN_S} s) !\n💰 Butin : ${money(b.loot || BOSS.LOOT)} partagé selon les dégâts + ${money(BOSS.LAST_HIT)} pour le coup final\n⏰ Il s'enfuit <t:${Math.floor(b.until / 1000)}:R>`) +
       `\n\n**Meilleurs dégâts**\n${topDmg}`,
     end ? cfg.COLOR_GOLD : 0xc0392b
   ).setTitle(b.name);
 }
-async function startBoss(guild) {
+async function startBoss(guild, loot = BOSS.LOOT) {
   if (L(guild.id).boss) return null;
   const ch = eventChannel(guild);
   if (!ch) return null;
   const active = Object.values(db.guild(guild.id).users).filter((u) => u.xp > 0).length;
   const max = Math.max(BOSS.MIN_HP, active * BOSS.HP_PER_MEMBER);
   const [name, desc] = pick(BOSSES);
-  const b = { name, desc, hp: max, max, dmg: {}, last: {}, until: Date.now() + BOSS.MINUTES * 60_000, channelId: ch.id };
+  const b = { name, desc, hp: max, max, dmg: {}, last: {}, until: Date.now() + BOSS.MINUTES * 60_000, channelId: ch.id, loot };
   const msg = await ch.send({ content: '⚔️ **UN BOSS APPARAÎT !**', embeds: [bossEmbed(b)] }).catch(() => null);
   if (!msg) return null;
   b.messageId = msg.id;
@@ -109,7 +111,7 @@ async function endBoss(guild, killerId) {
   }
   const total = Object.values(b.dmg).reduce((s, d) => s + d, 0) || 1;
   const gains = Object.entries(b.dmg).map(([id, d]) => {
-    const g = Math.floor((BOSS.LOOT * d) / total) + (id === killerId ? BOSS.LAST_HIT : 0);
+    const g = Math.floor(((b.loot || BOSS.LOOT) * d) / total) + (id === killerId ? BOSS.LAST_HIT : 0);
     db.user(guild.id, id).coins += g;
     return [id, g];
   }).sort((a, c) => c[1] - a[1]);
@@ -249,6 +251,16 @@ async function tick(client) {
 }
 function start(client) {
   setInterval(() => tick(client).catch((e) => console.error('[potes] événements', e)), 30_000);
+  // 🔥 Méga drop unique demandé (une seule fois par serveur), 1 min après le démarrage
+  setTimeout(() => {
+    for (const guild of client.guilds.cache.values()) {
+      const g = db.guild(guild.id);
+      if (g.config.megaDropV1) continue;
+      g.config.megaDropV1 = true;
+      db.save();
+      startDrop(guild, 100_000).catch((e) => console.warn('[potes] méga drop :', e.message));
+    }
+  }, 60_000);
 }
 
 module.exports = { start, tick, onMessage, attack, startDrop, startRain, startBoss, startQuestion, buttons, _live: live, norm };

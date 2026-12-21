@@ -524,13 +524,15 @@ module.exports = [
       .addStringOption((o) => o.setName('type').setDescription('Lequel').setRequired(true).addChoices(
         { name: '💰 Drop de pièces', value: 'drop' }, { name: '🌧️ Pluie en vocal', value: 'pluie' },
         { name: '👹 Boss', value: 'boss' }, { name: '🧠 Question éclair', value: 'question' }))
+      .addIntegerOption((o) => o.setName('montant').setDescription('Combien (drop, question : le gain • boss : le butin total • pluie : par personne)').setMinValue(100).setMaxValue(10_000_000))
       .setDefaultMemberPermissions(PermissionFlagsBits.ManageGuild),
     async execute(i) {
       if (!isAdmin(i.member)) return i.reply({ embeds: [err('Réservé aux admins.')], flags: MessageFlags.Ephemeral });
       const type = i.options.getString('type');
       const run = { drop: events.startDrop, pluie: events.startRain, boss: events.startBoss, question: events.startQuestion }[type];
       await i.deferReply({ flags: MessageFlags.Ephemeral });
-      const res = await run(i.guild);
+      const amount = i.options.getInteger('montant') ?? undefined;
+      const res = await run(i.guild, amount);
       i.editReply({ embeds: [res ? ok('Lancé ! 🚀') : err(type === 'pluie' ? 'Personne en vocal.' : 'Impossible (déjà en cours, ou aucun salon trouvé : `/config salon`).')] });
     },
   },

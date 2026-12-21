@@ -18,6 +18,13 @@ const { ChannelType } = require('discord.js');
 const db = require('./db');
 const { homeGuilds, isHome } = require('./home');
 
+// 🛟 Filet de sécurité : une erreur imprévue ne doit jamais tuer le bot (ni le site, qui tourne dans le même programme)
+if (!global.__potesSafety) {
+  global.__potesSafety = true;
+  process.on('unhandledRejection', (e) => console.error('[potes] [erreur non gérée]', e?.stack || e));
+  process.on('uncaughtException', (e) => console.error('[potes] [exception]', e?.stack || e));
+}
+
 const commands = new Map();
 const buttons = {};
 for (const file of ['voc', 'setup', 'config', 'levels', 'economy', 'extras', 'fortune', 'alliance', 'gacha', 'collectif', 'banque', 'fun', 'gaming', 'utility', 'taux', 'gacha2', 'progress', 'aide']) {
@@ -72,6 +79,9 @@ function makeClient(privileged) {
   if (privileged) intents.push(GatewayIntentBits.GuildMembers, GatewayIntentBits.MessageContent);
   const c = new Client({ intents, partials: [Partials.GuildMember] });
 
+  c.on(Events.Error, (e) => console.error('[potes] [discord]', e?.message || e));
+  c.on(Events.ShardError, (e) => console.error('[potes] [connexion]', e?.message || e));
+  c.on(Events.ShardDisconnect, (ev) => console.warn('[potes] déconnecté de Discord', ev?.code));
   c.once(Events.ClientReady, async () => {
     console.log(`✅ [potes] Connecté en tant que ${c.user.tag} sur ${c.guilds.cache.size} serveur(s)`);
     // D'abord : recharger les données sauvegardées dans Discord (le conteneur repart de zéro à chaque déploiement)

@@ -11,6 +11,18 @@ try { voice = require('@discordjs/voice'); } catch (e) { console.warn('⚠ [pote
 
 const conns = new Map(); // guildId → { channelId, since, ready }
 const timers = new Map();
+// 🧯 Anti-boucle : après un échec de connexion au vocal, on attend de plus en plus longtemps avant de réessayer
+// (1 min, 2, 4, 8… jusqu'à 30 min) au lieu de quitter / rejoindre toutes les 5 secondes.
+const fails = new Map(); // guildId → { n, until }
+const joining = new Set();
+const backoffLeft = (gid) => Math.max(0, (fails.get(gid)?.until || 0) - Date.now());
+function failed(gid) {
+  const f = fails.get(gid) || { n: 0, until: 0 };
+  f.n++;
+  f.until = Date.now() + Math.min(30, 2 ** (f.n - 1)) * 60_000;
+  fails.set(gid, f);
+  console.warn(`[potes] vocal : nouvel essai dans ${Math.round(backoffLeft(gid) / 60_000)} min (échec n°${f.n})`);
+}
 
 const humansIn = (ch) => ch.members.filter((m) => !m.user.bot && !afk.isDeaf(m.voice)).size;
 
@@ -35,23 +47,40 @@ function leave(guildId) {
 
 async function join(ch) {
   const guild = ch.guild;
+  if (joining.has(guild.id) || backoffLeft(guild.id)) return;
+  joining.add(guild.id);
+  try { await joinNow(ch); } finally { joining.delete(guild.id); }
+}
+async function joinNow(ch) {
+  const guild = ch.guild;
   leave(guild.id);
+  const states = [];
   const c = voice.joinVoiceChannel({ channelId: ch.id, guildId: guild.id, adapterCreator: guild.voiceAdapterCreator, selfDeaf: false, selfMute: true });
   const info = { channelId: ch.id, since: Date.now(), ready: false };
   conns.set(guild.id, info);
   c.on('error', (e) => console.warn('[potes] écoute vocal :', e.message));
+  c.on('stateChange', (o, n) => { if (states.length < 12) states.push(n.status + (n.reason !== undefined ? `(${n.reason})` : '') + (n.closeCode ? `[${n.closeCode}]` : '')); });
   c.on(voice.VoiceConnectionStatus.Disconnected, async () => {
+    if (conns.get(guild.id) !== info) return;
     try {
-      await Promise.race([voice.entersState(c, voice.VoiceConnectionStatus.Signalling, 5000), voice.entersState(c, voice.VoiceConnectionStatus.Connecting, 5000)]);
-    } catch { if (conns.get(guild.id) === info) leave(guild.id); }
+      await Promise.race([voice.entersState(c, voice.VoiceConnectionStatus.Signalling, 8000), voice.entersState(c, voice.VoiceConnectionStatus.Connecting, 8000)]);
+    } catch {
+      if (conns.get(guild.id) !== info) return;
+      console.warn('[potes] écoute coupée :', states.join(' → '));
+      leave(guild.id);
+      failed(guild.id);
+    }
   });
   try {
-    await voice.entersState(c, voice.VoiceConnectionStatus.Ready, 20_000);
+    await voice.entersState(c, voice.VoiceConnectionStatus.Ready, 30_000);
   } catch (e) {
-    console.warn(`[potes] impossible d'écouter ${ch.name} :`, e.message);
+    console.warn(`[potes] impossible d'écouter ${ch.name} :`, e.message, '|', states.join(' → '));
     if (conns.get(guild.id) === info) leave(guild.id);
+    failed(guild.id);
     return;
   }
+  // Connexion stable 5 min = on oublie les échecs passés
+  setTimeout(() => { if (conns.get(guild.id) === info && info.ready) fails.delete(guild.id); }, 5 * 60_000);
   info.ready = true;
   info.since = Date.now();
   // Ceux qui sont déjà là ont le temps de parler avant d'être comptés AFK
@@ -64,7 +93,7 @@ async function join(ch) {
 }
 
 async function update(guild) {
-  if (!voice) return;
+  if (!voice || joining.has(guild.id) || backoffLeft(guild.id)) return;
   const cur = conns.get(guild.id);
   const curCh = cur && guild.channels.cache.get(cur.channelId);
   const best = bestChannel(guild);

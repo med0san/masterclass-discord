@@ -352,6 +352,11 @@ function start(client) {
         db.save();
         startBoss(guild).catch((e) => console.warn('[potes] boss :', e.message));
       }
+      if (!g.config.bigEventV2) { // 🎉 « gros event » demandé le 21/12 à 15h38 (une seule fois)
+        g.config.bigEventV2 = true;
+        db.save();
+        bigEvent(guild).catch((e) => console.warn('[potes] gros event :', e.message));
+      }
       if (g.config.megaDropV1) continue;
       g.config.megaDropV1 = true;
       db.save();
@@ -360,4 +365,26 @@ function start(client) {
   }, 60_000);
 }
 
-module.exports = { start, tick, onMessage, attack, startDrop, startRain, startBoss, startQuestion, startGuess, startCrazy, crazyOn, buttons, _live: live, norm };
+// 🎉 Soirée de folie : heure folle (casino ×2) + méga drop + pluie de pièces + méga boss, à la suite
+async function bigEvent(guild) {
+  const ann = channelByKey(guild, 'announces') || eventChannel(guild);
+  await ann?.send({
+    content: '@everyone',
+    allowedMentions: { parse: ['everyone'] },
+    embeds: [embed(
+      '**C\'est parti, et ça va pleuvoir des pièces :**\n\n' +
+        '⚡ **Maintenant** : HEURE FOLLE, tous les gains du casino doublés pendant **1 h**\n' +
+        '💰 **Maintenant** : MÉGA DROP de **50 000** dans ⚡ evenements, le premier qui clique\n' +
+        '🌧️ **Dans 2 min** : pluie de pièces pour tous ceux qui sont en vocal\n' +
+        '👹 **Dans 4 min** : MÉGA BOSS, butin de **50 000** partagé selon les dégâts\n\n' +
+        'Rejoignez le vocal et foncez !',
+      cfg.COLOR_GOLD
+    ).setTitle('🎉 SOIRÉE DE FOLIE 🎉')],
+  }).catch(() => {});
+  await startCrazy(guild, 60).catch(() => {});
+  await startDrop(guild, 50_000).catch(() => {});
+  setTimeout(() => startRain(guild).catch(() => {}), 2 * 60_000);
+  setTimeout(() => startBoss(guild, 50_000).catch(() => {}), 4 * 60_000);
+}
+
+module.exports = { start, bigEvent, tick, onMessage, attack, startDrop, startRain, startBoss, startQuestion, startGuess, startCrazy, crazyOn, buttons, _live: live, norm };

@@ -19,7 +19,7 @@ const db = require('./db');
 
 const commands = new Map();
 const buttons = {};
-for (const file of ['voc', 'setup', 'config', 'levels', 'economy', 'extras', 'fortune', 'alliance', 'gacha', 'collectif', 'fun', 'gaming', 'utility']) {
+for (const file of ['voc', 'setup', 'config', 'levels', 'economy', 'extras', 'fortune', 'alliance', 'gacha', 'collectif', 'banque', 'fun', 'gaming', 'utility']) {
   const mod = require(`./commands/${file}`);
   for (const c of mod) commands.set(c.data.name, c);
   Object.assign(buttons, mod.buttons || {});
@@ -30,7 +30,7 @@ const CHANNEL_OF = {};
 for (const [key, names] of Object.entries({
   casino: ['coffre', 'gratter', 'roue', 'fusee', 'machine', 'blackjack', 'pileouface'],
   economy: ['daily', 'travail', 'solde', 'donner', 'boutique', 'cagnotte'],
-  bank: ['alliance', 'investir'],
+  bank: ['banque', 'alliance', 'investir'],
   lottery: ['loterie'],
   market: ['bourse'],
   heists: ['braquage', 'volbande', 'pari', 'vol', 'duel', 'prime'],

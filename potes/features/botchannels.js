@@ -11,7 +11,7 @@ const LIST = [
   ['levels', '🆙', 'niveaux', 'Les montées de niveau de tout le monde'],
   ['ranks', '🏆', 'classements', '/rang • /classement • /potes • /duos • /wrapped'],
   ['economy', '💰', 'economie', '/daily • /travail • /solde • /donner • /boutique • /cagnotte'],
-  ['bank', '🏛️', 'banque', '/alliance (banque commune) • /investir (placements)'],
+  ['bank', '🏛️', 'banque', '/banque (perso, à l\'abri des vols) • /alliance (banque commune) • /investir (placements)'],
   ['lottery', '🎟️', 'loterie', '/loterie • tirage le dimanche à 20h'],
   ['market', '📈', 'bourse', '/bourse • achète les actions de tes potes'],
   ['casino', '🎰', 'casino', '/coffre • /gratter • /roue • /fusee • /machine • /blackjack • /pileouface'],

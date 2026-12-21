@@ -317,6 +317,11 @@ function start(client) {
   setTimeout(() => {
     for (const guild of homeGuilds(client)) {
       const g = db.guild(guild.id);
+      if (!g.config.bossNowV1) { // 👹 boss demandé le 21/12 (une seule fois)
+        g.config.bossNowV1 = true;
+        db.save();
+        startBoss(guild).catch((e) => console.warn('[potes] boss :', e.message));
+      }
       if (g.config.megaDropV1) continue;
       g.config.megaDropV1 = true;
       db.save();

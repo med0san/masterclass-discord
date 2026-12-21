@@ -134,6 +134,9 @@ const PANELS = {
   ]],
 };
 
+// 📘 Chaque menu se termine par le PDF de stratégie du salon
+for (const [key, [, items]] of Object.entries(PANELS)) items.push(['📘', 'Stratégie du salon (PDF)', 'Le guide complet avec tous les chiffres', 'strategie', null, null, { salon: key }]);
+
 // ---------- Le message du menu ----------
 function panelMessage(key) {
   const [title, items] = PANELS[key];
@@ -203,8 +206,31 @@ function asCommand(i, name, sub, vals) {
     getAttachment: () => null,
     getFocused: () => '',
   };
+  // 🔔 La réponse (publique) mentionne la personne qui a utilisé le menu
+  const me = i.user.id;
+  const isEph = (x) => x && typeof x === 'object' && (x.ephemeral || (Number(x.flags) & 64));
+  const ping = (x) => {
+    if (typeof x === 'string') x = { content: x };
+    if (!x || isEph(x)) return x;
+    const content = x.content || '';
+    const out = { ...x, content: content.includes(`<@${me}>`) ? content : `<@${me}> ${content}`.trim() };
+    if (x.allowedMentions) {
+      const am = { ...x.allowedMentions };
+      if (!(am.parse || []).includes('users')) am.users = [...new Set([...(am.users || []), me])];
+      out.allowedMentions = am;
+    }
+    return out;
+  };
+  const wrapped = {
+    reply: (x) => i.reply(ping(x)),
+    followUp: (x) => i.followUp(x),
+    editReply: (x) => i.editReply(ping(x)),
+    // Une réponse « en cours » ne notifie pas : on poste directement un petit message qui mentionne la personne
+    deferReply: (x) => (isEph(x) ? i.deferReply(x) : i.reply({ content: `<@${me}> ⏳`, allowedMentions: { users: [me] } })),
+  };
   return new Proxy(i, {
     get(target, prop) {
+      if (prop in wrapped) return wrapped[prop];
       if (prop === 'options') return options;
       if (prop === 'commandName') return name;
       if (prop === 'isChatInputCommand') return () => true;

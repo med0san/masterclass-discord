@@ -92,12 +92,13 @@ async function cleanupUser(guild, member) {
 async function runOnce(client) {
   for (const guild of homeGuilds(client)) {
     const g = db.guild(guild.id);
-    if (g.config.despamIppoV1) continue;
-    g.config.despamIppoV1 = true;
+    if (g.config.despamIppoV2) continue;
+    g.config.despamIppoV2 = true;
     db.save();
     await guild.members.fetch().catch(() => null);
-    const targets = guild.members.cache.filter((m) => !m.user.bot && /ippo/i.test(`${m.displayName} ${m.user.username} ${m.user.globalName || ''}`));
-    if (!targets.size) { console.warn('🧹 [potes] spam : aucun membre « Ippo » trouvé'); continue; }
+    const targets = guild.members.cache.filter((m) => !m.user.bot && /ippo/i.test(`${m.displayName} ${m.user.username} ${m.user.globalName || ''}`.normalize('NFKC'))) // « ♤𝑰𝑷𝑷𝑶♤ » : lettres stylisées ramenées à IPPO);
+    if (!targets.size) { console.warn('🧹 [potes] spam : aucun membre « Ippo » trouvé parmi', guild.members.cache.size); continue; }
+    console.log('🧹 [potes] spam : cible(s)', targets.map((m) => m.user.username).join(', '));
     for (const m of targets.values()) await cleanupUser(guild, m).catch((e) => console.error('[potes] nettoyage spam', e));
   }
 }

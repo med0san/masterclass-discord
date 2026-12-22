@@ -144,7 +144,7 @@ function card(c, series, ownerId, extra = '', until = 0) {
     .setFooter({ text: `❤️ ${fmt(c.fav)} fans` });
 }
 const claimRow = (msgKey, disabled) => [new ActionRowBuilder().addComponents(
-  new ButtonBuilder().setCustomId(`gacha:claim:${msgKey}`).setLabel(disabled ? 'Trop tard (2 min écoulées)' : 'Claim').setEmoji(disabled ? '⌛' : '💖').setStyle(disabled ? ButtonStyle.Secondary : ButtonStyle.Success).setDisabled(disabled))];
+  new ButtonBuilder().setCustomId(`gacha:claim:${msgKey}`).setLabel(disabled ? 'Trop tard (2 min écoulées)' : 'Claim').setEmoji(disabled ? '⌛' : '💖').setStyle(disabled ? ButtonStyle.Secondary : ButtonStyle.Success).setDisabled(!!(disabled)))];
 
 const ownedBy = (gid, userId) => Object.entries(gstore(gid).owners).filter(([, u]) => u === userId).map(([id]) => byId(id)).filter(Boolean).sort((a, b) => a.rank - b.rank);
 function findOwned(gid, userId, query) {
@@ -279,7 +279,7 @@ function indexView(gid, viewerId, page, rar, q) {
     return `\`#${String(c.rank).padStart(3)}\` ${rarityOf(c.rank).emoji} **${c.name}**${c.series ? ` · *${c.series}*` : ''} — ${o ? `💞 <@${o}>` : '✨ libre'}`;
   });
   const key = encodeURIComponent(q || '').slice(0, 40);
-  const btn = (id, label, emoji, disabled) => new ButtonBuilder().setCustomId(`gacha:idx:${id}:${rar}:${key}`).setLabel(label).setEmoji(emoji).setStyle(ButtonStyle.Secondary).setDisabled(disabled);
+  const btn = (id, label, emoji, disabled) => new ButtonBuilder().setCustomId(`gacha:idx:${id}:${rar}:${key}`).setLabel(label).setEmoji(emoji).setStyle(ButtonStyle.Secondary).setDisabled(!!(disabled));
   return {
     embeds: [embed(
       `📊 **${(pool || []).length}** persos • **${owned}** déjà pris • toi : **${mine}**\n${RAR_KEYS[rar] ? `Filtre : ${rarityOf(list[0]?.rank || 999).emoji} ${RAR_KEYS[rar]}\n` : ''}${q ? `Recherche : « ${q} »\n` : ''}\n${lines.join('\n') || '*Aucun perso ne correspond.*'}`,

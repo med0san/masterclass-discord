@@ -69,10 +69,10 @@ function scratchRows(id, s) {
   for (let r = 0; r < 3; r++) {
     rows.push(new ActionRowBuilder().addComponents(...[0, 1, 2].map((c) => {
       const k = r * 3 + c, shown = s.revealed[k];
-      return new ButtonBuilder().setCustomId(`grat:${id}:${k}`).setLabel(shown ? s.grid[k] : '❔').setStyle(shown ? (s.done && s.grid[k] === s.sym ? ButtonStyle.Success : ButtonStyle.Secondary) : ButtonStyle.Primary).setDisabled(shown || s.done);
+      return new ButtonBuilder().setCustomId(`grat:${id}:${k}`).setLabel(shown ? s.grid[k] : '❔').setStyle(shown ? (s.done && s.grid[k] === s.sym ? ButtonStyle.Success : ButtonStyle.Secondary) : ButtonStyle.Primary).setDisabled(!!(shown || s.done));
     })));
   }
-  rows.push(new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`grat:${id}:all`).setLabel('Tout gratter').setEmoji('🪙').setStyle(ButtonStyle.Danger).setDisabled(s.done)));
+  rows.push(new ActionRowBuilder().addComponents(new ButtonBuilder().setCustomId(`grat:${id}:all`).setLabel('Tout gratter').setEmoji('🪙').setStyle(ButtonStyle.Danger).setDisabled(!!(s.done))));
   return rows;
 }
 const scratchEmbed = (s, user) => embed(
@@ -114,8 +114,8 @@ const heistStore = (gid) => { const g = db.guild(gid); g.heists ??= {}; return g
 const alliedPair = (gid, crew) => crew.some((u) => { const a = alliance.of(gid, u); return a && crew.includes(alliance.partner(a, u)); });
 const heistChance = (n, allied) => Math.min(0.95, HEIST.BASE + HEIST.PER * n + (allied ? HEIST.ALLY_BONUS : 0));
 const heistRow = (id, done) => [new ActionRowBuilder().addComponents(
-  new ButtonBuilder().setCustomId(`braq:join:${id}`).setLabel('Je suis de la partie').setEmoji('🔫').setStyle(ButtonStyle.Danger).setDisabled(done),
-  new ButtonBuilder().setCustomId(`braq:go:${id}`).setLabel('Lancer le braquage').setEmoji('🚨').setStyle(ButtonStyle.Success).setDisabled(done))];
+  new ButtonBuilder().setCustomId(`braq:join:${id}`).setLabel('Je suis de la partie').setEmoji('🔫').setStyle(ButtonStyle.Danger).setDisabled(!!(done)),
+  new ButtonBuilder().setCustomId(`braq:go:${id}`).setLabel('Lancer le braquage').setEmoji('🚨').setStyle(ButtonStyle.Success).setDisabled(!!(done)))];
 const heistText = (h, gid) => `🏦 <@${h.boss}> monte un braquage ! Mise : ${money(h.mise)} chacun.\n` +
   `👥 Équipe (${h.crew.length}/${HEIST.MAX_P}) : ${h.crew.map((u) => { const m = heistMult(gid, u); return `<@${u}>${m < HEIST.MULT ? ` (😮‍💨 ${fmtMult(m)})` : ''}`; }).join(' ')}\n` +
   `🎯 Chance de réussite : **${Math.round(heistChance(h.crew.length, alliedPair(gid, h.crew)) * 100)} %** (plus on est, mieux c'est • 🤝 +10 % si deux alliés sont dans l'équipe)\n` +

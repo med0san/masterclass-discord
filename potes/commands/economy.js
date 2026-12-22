@@ -51,8 +51,8 @@ function bjEmbed(gm, reveal, result) {
   return embed(`**Ta main :** ${show(gm.player)} → **${handValue(gm.player)}**\n**Croupier :** ${dealer}\n\nMise : ${money(gm.bet)}${result ? `\n\n${result}` : ''}`, result ? (result.includes('gagn') ? cfg.COLOR_OK : result.includes('Égalité') ? cfg.COLOR : cfg.COLOR_ERR) : cfg.COLOR).setTitle('🃏 Blackjack');
 }
 const bjButtons = (id, disabled = false) => [new ActionRowBuilder().addComponents(
-  new ButtonBuilder().setCustomId(`bj:hit:${id}`).setLabel('Carte').setEmoji('➕').setStyle(ButtonStyle.Primary).setDisabled(disabled),
-  new ButtonBuilder().setCustomId(`bj:stand:${id}`).setLabel('Rester').setEmoji('✋').setStyle(ButtonStyle.Secondary).setDisabled(disabled)
+  new ButtonBuilder().setCustomId(`bj:hit:${id}`).setLabel('Carte').setEmoji('➕').setStyle(ButtonStyle.Primary).setDisabled(!!(disabled)),
+  new ButtonBuilder().setCustomId(`bj:stand:${id}`).setLabel('Rester').setEmoji('✋').setStyle(ButtonStyle.Secondary).setDisabled(!!(disabled))
 )];
 function bjFinish(gm, u) {
   while (handValue(gm.dealer) < 17) gm.dealer.push(gm.deck.pop());

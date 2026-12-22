@@ -19,9 +19,9 @@ function lfgEmbed(game, desc, host, players, max, closed) {
     .setFooter({ text: `Clique pour rejoindre • places:${max} host:${host} game:${game.key}` });
 }
 const lfgButtons = (closed) => [new ActionRowBuilder().addComponents(
-  new ButtonBuilder().setCustomId('lfg:join').setLabel('Je viens').setEmoji('✅').setStyle(ButtonStyle.Success).setDisabled(closed),
-  new ButtonBuilder().setCustomId('lfg:leave').setLabel('Je me retire').setEmoji('🚪').setStyle(ButtonStyle.Secondary).setDisabled(closed),
-  new ButtonBuilder().setCustomId('lfg:close').setLabel('Fermer').setEmoji('🔒').setStyle(ButtonStyle.Danger).setDisabled(closed)
+  new ButtonBuilder().setCustomId('lfg:join').setLabel('Je viens').setEmoji('✅').setStyle(ButtonStyle.Success).setDisabled(!!(closed)),
+  new ButtonBuilder().setCustomId('lfg:leave').setLabel('Je me retire').setEmoji('🚪').setStyle(ButtonStyle.Secondary).setDisabled(!!(closed)),
+  new ButtonBuilder().setCustomId('lfg:close').setLabel('Fermer').setEmoji('🔒').setStyle(ButtonStyle.Danger).setDisabled(!!(closed))
 )];
 
 module.exports = [

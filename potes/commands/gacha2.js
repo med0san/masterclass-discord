@@ -31,7 +31,7 @@ const AUCTION = { HOURS: 1, MIN_PRICE: 50, STEP: 0.1, MIN_STEP: 50 };
 const aucStore = (gid) => { const g = A().gstore(gid); g.auctions ??= {}; return g.auctions; };
 const nextBid = (a) => (a.top ? a.price + Math.max(AUCTION.MIN_STEP, Math.ceil(a.price * AUCTION.STEP)) : a.price);
 const aucRow = (id, done) => [new ActionRowBuilder().addComponents(
-  new ButtonBuilder().setCustomId(`g2:bid:${id}`).setLabel('Enchérir').setEmoji('🔨').setStyle(ButtonStyle.Success).setDisabled(done))];
+  new ButtonBuilder().setCustomId(`g2:bid:${id}`).setLabel('Enchérir').setEmoji('🔨').setStyle(ButtonStyle.Success).setDisabled(!!(done)))];
 function aucEmbed(a) {
   const c = A().byId(a.charId);
   const r = c && A().rarityOf(c.rank);

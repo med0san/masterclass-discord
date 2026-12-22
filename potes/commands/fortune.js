@@ -102,7 +102,8 @@ const betText = (bet) => `<@${bet.a}> parie ${money(bet.mise)} contre <@${bet.b}
   (bet.accepted ? `💰 Cagnotte : ${money(bet.mise * 2)}\nLes deux cliquent sur le gagnant (ou un admin tranche). Les deux cliquent « Annuler » pour rembourser.` : `<@${bet.b}>, tu relèves le défi ?`);
 
 // ---------- 🏦 Braquage ----------
-const HEIST = { MIN_P: 2, MAX_P: 5, WAIT: 2 * MIN, BASE: 0.35, PER: 0.1, ALLY_BONUS: 0.1, MULT: 2, FATIGUE: [2, 1.5, 1.25, 1.1] };
+// Chances baissées le 22/12 (c'était trop facile) : 2 → 29 %, 3 → 36 %, 4 → 43 %, 5 → 50 % (+5 % avec deux alliés), 55 % max
+const HEIST = { MIN_P: 2, MAX_P: 5, WAIT: 2 * MIN, BASE: 0.15, PER: 0.07, ALLY_BONUS: 0.05, CAP: 0.55, MULT: 2, FATIGUE: [2, 1.5, 1.25, 1.1] };
 // 😮‍💨 Fatigue : tout le monde peut toujours rejoindre, mais enchaîner les braquages rapporte moins.
 // 1er braquage de l'heure : ×2 • 2e : ×1,5 • 3e : ×1,25 • 4e et plus : ×1,1
 const recentHeists = (gid, uid) => { const u = db.user(gid, uid); u.heistTimes = (u.heistTimes || []).filter((t) => Date.now() - t < 3600_000); return u.heistTimes.length; };
@@ -110,15 +111,15 @@ const heistMult = (gid, uid) => HEIST.FATIGUE[Math.min(recentHeists(gid, uid), H
 const fmtMult = (m) => `×${String(m).replace('.', ',')}`;
 // Braquages en cours, gardés dans les données (survivent à un redémarrage)
 const heistStore = (gid) => { const g = db.guild(gid); g.heists ??= {}; return g.heists; };
-// Deux alliés dans la même équipe = +10 % de réussite
+// Deux alliés dans la même équipe = +5 % de réussite
 const alliedPair = (gid, crew) => crew.some((u) => { const a = alliance.of(gid, u); return a && crew.includes(alliance.partner(a, u)); });
-const heistChance = (n, allied) => Math.min(0.95, HEIST.BASE + HEIST.PER * n + (allied ? HEIST.ALLY_BONUS : 0));
+const heistChance = (n, allied) => Math.min(HEIST.CAP, HEIST.BASE + HEIST.PER * n + (allied ? HEIST.ALLY_BONUS : 0));
 const heistRow = (id, done) => [new ActionRowBuilder().addComponents(
   new ButtonBuilder().setCustomId(`braq:join:${id}`).setLabel('Je suis de la partie').setEmoji('🔫').setStyle(ButtonStyle.Danger).setDisabled(!!(done)),
   new ButtonBuilder().setCustomId(`braq:go:${id}`).setLabel('Lancer le braquage').setEmoji('🚨').setStyle(ButtonStyle.Success).setDisabled(!!(done)))];
 const heistText = (h, gid) => `🏦 <@${h.boss}> monte un braquage ! Mise : ${money(h.mise)} chacun.\n` +
   `👥 Équipe (${h.crew.length}/${HEIST.MAX_P}) : ${h.crew.map((u) => { const m = heistMult(gid, u); return `<@${u}>${m < HEIST.MULT ? ` (😮‍💨 ${fmtMult(m)})` : ''}`; }).join(' ')}\n` +
-  `🎯 Chance de réussite : **${Math.round(heistChance(h.crew.length, alliedPair(gid, h.crew)) * 100)} %** (plus on est, mieux c'est • 🤝 +10 % si deux alliés sont dans l'équipe)\n` +
+  `🎯 Chance de réussite : **${Math.round(heistChance(h.crew.length, alliedPair(gid, h.crew)) * 100)} %** (plus on est, mieux c'est • 🤝 +5 % si deux alliés sont dans l'équipe)\n` +
   `💰 Si ça passe : chacun repart avec ${money(h.mise * HEIST.MULT)} (😮‍💨 moins si tu as déjà braqué dans l'heure). Sinon tout le monde perd sa mise.\n` +
   `Il faut au moins ${HEIST.MIN_P} braqueurs. Départ automatique <t:${Math.floor(h.until / 1000)}:R>.`;
 async function runHeist(guild, id) {

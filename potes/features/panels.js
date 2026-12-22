@@ -77,7 +77,7 @@ const PANELS = {
     ['💼', 'Mon portefeuille', '', 'bourse', 'portefeuille'],
   ]],
   heists: ['🏦 Braquages, vols et paris', [
-    ['🏦', 'Lancer un braquage', '2 à 5 joueurs, réussi = ×2', 'braquage', null, [mise(50)]],
+    ['🏦', 'Lancer un braquage', '2 à 5 joueurs, 29 à 55 % de réussite, ×2', 'braquage', null, [mise(50)]],
     ['🥷', 'Vol en bande', 'Plus vous êtes, plus ça passe', 'volbande', null, [u('cible', 'Cible')]],
     ['🚓', 'Voler un pote', '40 % de réussite', 'vol', null, [u('cible', 'Cible')]],
     ['⚔️', 'Duel', 'Le gagnant rafle la mise', 'duel', null, [u('adversaire', 'Adversaire'), mise()]],

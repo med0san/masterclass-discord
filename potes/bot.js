@@ -131,6 +131,7 @@ function makeClient(privileged) {
     progress.start(c);
     panels.startAll(c).catch((e) => console.error('[potes] menus', e));
     despam.runOnce(c).catch((e) => console.error('[potes] nettoyage spam', e));
+    require('./features/heistfix').runOnce(c).catch((e) => console.error('[potes] correction braquages', e));
     timers.start(c);
   });
 

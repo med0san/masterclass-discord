@@ -103,9 +103,9 @@ const betText = (bet) => `<@${bet.a}> parie ${money(bet.mise)} contre <@${bet.b}
 
 // ---------- 🏦 Braquage ----------
 // Chances baissées le 22/12 (c'était trop facile) : 2 → 29 %, 3 → 36 %, 4 → 43 %, 5 → 50 % (+5 % avec deux alliés), 55 % max
-const HEIST = { MIN_P: 2, MAX_P: 5, WAIT: 2 * MIN, BASE: 0.15, PER: 0.07, ALLY_BONUS: 0.05, CAP: 0.55, MULT: 2, FATIGUE: [2, 1.5, 1.25, 1.1] };
+const HEIST = { MIN_P: 2, MAX_P: 5, WAIT: 2 * MIN, BASE: 0.15, PER: 0.07, ALLY_BONUS: 0.05, CAP: 0.55, MULT: 2, FATIGUE: [2, 1.3, 1.1, 1] };
 // 😮‍💨 Fatigue : tout le monde peut toujours rejoindre, mais enchaîner les braquages rapporte moins.
-// 1er braquage de l'heure : ×2 • 2e : ×1,5 • 3e : ×1,25 • 4e et plus : ×1,1
+// 1er braquage de l'heure : ×2 • 2e : ×1,3 • 3e : ×1,1 • 4e et plus : ×1 (on récupère juste sa mise)
 const recentHeists = (gid, uid) => { const u = db.user(gid, uid); u.heistTimes = (u.heistTimes || []).filter((t) => Date.now() - t < 3600_000); return u.heistTimes.length; };
 const heistMult = (gid, uid) => HEIST.FATIGUE[Math.min(recentHeists(gid, uid), HEIST.FATIGUE.length - 1)];
 const fmtMult = (m) => `×${String(m).replace('.', ',')}`;

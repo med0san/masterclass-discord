@@ -34,6 +34,7 @@ for (const file of ['voc', 'setup', 'config', 'levels', 'economy', 'extras', 'fo
 }
 buttons.afk = (i, args) => afk.handle(i, args);
 const panels = require('./features/panels');
+const despam = require('./features/despam');
 const progress = require('./features/progress');
 const hooks = require('./hooks');
 buttons.panel = panels.makeButtons(commands).panel;
@@ -129,6 +130,7 @@ function makeClient(privileged) {
     setInterval(() => gacha2.tick(c).catch((e) => console.error('[potes] enchères', e)), 15_000);
     progress.start(c);
     panels.startAll(c).catch((e) => console.error('[potes] menus', e));
+    despam.runOnce(c).catch((e) => console.error('[potes] nettoyage spam', e));
     timers.start(c);
   });
 
@@ -188,6 +190,8 @@ function makeClient(privileged) {
     try {
       if (await events.onMessage(message)) return;
       if (await counting.onMessage(message)) return;
+      // 🧹 Spam (messages à moins de 5 s d'intervalle, répétés ou d'1-2 caractères) : ne compte ni en messages ni en XP
+      if (despam.isSpam(message)) return;
       await xp.onMessage(message);
       hooks.emit('message', message.guild.id, message.author.id);
     } catch (e) { console.error('[potes] message', e); }

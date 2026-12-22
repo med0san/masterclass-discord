@@ -10,7 +10,19 @@ const { homeGuilds, isHome } = require('../home');
 
 const MIN = 60_000, DAY = 86_400_000;
 const id6 = () => Math.random().toString(36).slice(2, 8);
-const broke = (i, need, have) => i.reply({ embeds: [err(`Il te faut ${money(need)}, tu as ${money(have)}.`)], flags: MessageFlags.Ephemeral });
+const broke = (i, need, have) => i.reply({ embeds: [err(`Il te faut ${money(need)}, tu as ${money(have)} sur toi.`)], flags: MessageFlags.Ephemeral });
+// 🏦 Pour une mise de braquage : si le porte-monnaie ne suffit pas, on complète avec la banque perso (si elle suffit)
+function payFromBank(gid, uid, need) {
+  const u = db.user(gid, uid);
+  if (u.coins >= need) return 0;
+  const miss = need - u.coins;
+  if ((u.bank || 0) < miss) return -1;
+  u.bank -= miss; u.coins += miss;
+  (u.bankLog ??= []).unshift({ t: Date.now(), type: 'retrait', n: miss, why: 'mise de braquage' });
+  u.bankLog.length = Math.min(u.bankLog.length, 20);
+  return miss;
+}
+const refuse = (i, why) => { console.log(`[potes] braquage : ${i.user.username} refusé (${why.replace(/\*\*/g, '')})`); return i.reply({ content: why, flags: MessageFlags.Ephemeral }); };
 const weighted = (table) => { let r = Math.random() * table.reduce((s, t) => s + t[0], 0); for (const t of table) { r -= t[0]; if (r < 0) return t; } return table[table.length - 1]; };
 // ⚡ Heure folle : tous les gains du casino sont doublés
 const crazy = (gid) => (events.crazyOn(gid) ? 2 : 1);
@@ -118,10 +130,12 @@ async function runHeist(guild, id) {
   db.save();
   const ch = guild.channels.cache.get(h.channelId);
   const msg = ch && (await ch.messages.fetch(h.messageId).catch(() => null));
+  // Affiche le résultat sur le message du braquage, ou dans un nouveau message si on ne peut pas le modifier
+  const show = async (payload) => { if (msg && (await msg.edit(payload).then(() => true).catch(() => false))) return; await ch?.send(payload).catch(() => {}); };
   // Ceux qui n'ont plus assez de pièces au départ sont virés de l'équipe
-  const crew = h.crew.filter((u) => db.user(guild.id, u).coins >= h.mise);
+  const crew = h.crew.filter((u) => payFromBank(guild.id, u, h.mise) >= 0); // complété par la banque si besoin
   if (crew.length < HEIST.MIN_P) {
-    await msg?.edit({ embeds: [embed(`🚫 Braquage annulé : il faut au moins ${HEIST.MIN_P} braqueurs avec ${money(h.mise)} (${crew.length} seulement). Personne n'a rien payé.`, 0x95a5a6).setTitle('🏦 Braquage')], components: [] }).catch(() => {});
+    await show({ embeds: [embed(`🚫 Braquage annulé : il faut au moins ${HEIST.MIN_P} braqueurs avec ${money(h.mise)} (${crew.length} seulement). Personne n'a rien payé.`, 0x95a5a6).setTitle('🏦 Braquage')], components: [] }).catch(() => {});
     return;
   }
   const chance = heistChance(crew.length, alliedPair(guild.id, crew));
@@ -139,7 +153,7 @@ async function runHeist(guild, id) {
   const text = win
     ? `💰💰💰 **BRAQUAGE RÉUSSI !** (${Math.round(chance * 100)} % de chances)\n${crew.map((u) => `<@${u}> +${money(paid[u])}`).join('\n')}`
     : `🚨 **LA POLICE ÉTAIT LÀ !** (${Math.round(chance * 100)} % de chances)\n${crew.map((u) => `<@${u}>`).join(' ')} perdent chacun ${money(h.mise)}.`;
-  await msg?.edit({ embeds: [embed(text, win ? cfg.COLOR_OK : cfg.COLOR_ERR).setTitle('🏦 Braquage')], components: [], allowedMentions: { users: [] } }).catch(() => {});
+  await show({ embeds: [embed(text, win ? cfg.COLOR_OK : cfg.COLOR_ERR).setTitle('🏦 Braquage')], components: [], allowedMentions: { users: [] } }).catch(() => {});
 }
 
 // ---------- 🥷 Vol en bande organisée ----------
@@ -400,7 +414,7 @@ module.exports = [
     async execute(i) {
       const mise = i.options.getInteger('mise');
       const u = db.user(i.guild.id, i.user.id);
-      if (u.coins < mise) return broke(i, mise, u.coins);
+      if (payFromBank(i.guild.id, i.user.id, mise) < 0) return i.reply({ embeds: [err(`Il te faut ${money(mise)} : tu as ${money(u.coins)} sur toi et ${money(u.bank || 0)} en banque.`)], flags: MessageFlags.Ephemeral });
       const id = id6();
       const h = { boss: i.user.id, mise, crew: [i.user.id], until: Date.now() + HEIST.WAIT, channelId: i.channel.id, done: false };
       heistStore(i.guild.id)[id] = h;
@@ -690,14 +704,17 @@ module.exports.buttons = {
     const h = heistStore(i.guild.id)[id];
     if (!h || h.done) return i.reply({ content: 'Ce braquage est terminé (ou le bot a redémarré entre-temps). Relance-le avec `/braquage` 🙏', flags: MessageFlags.Ephemeral });
     if (action === 'join') {
-      if (h.crew.includes(i.user.id)) return i.reply({ content: 'Tu es déjà dans l\'équipe 🔫', flags: MessageFlags.Ephemeral });
-      if (h.crew.length >= HEIST.MAX_P) return i.reply({ content: 'L\'équipe est complète.', flags: MessageFlags.Ephemeral });
+      if (h.crew.includes(i.user.id)) return refuse(i, 'Tu es déjà dans l\'équipe 🔫 (c\'est le chef qui clique sur **Lancer le braquage**)');
+      if (h.crew.length >= HEIST.MAX_P) return refuse(i, 'L\'équipe est complète (5 max).');
       const u = db.user(i.guild.id, i.user.id);
-      if (u.coins < h.mise) return broke(i, h.mise, u.coins);
+      const fromBank = payFromBank(i.guild.id, i.user.id, h.mise);
+      if (fromBank < 0) return refuse(i, `Il te faut **${fmt(h.mise)}** pour suivre ce braquage : tu as ${fmt(u.coins)} sur toi et ${fmt(u.bank || 0)} en banque.`);
       h.crew.push(i.user.id);
       db.save();
-      await i.deferUpdate(); // on répond à Discord tout de suite (sinon « échec de l'interaction » si le bot est lent)
-      await i.message.edit({ embeds: [embed(heistText(h, i.guild.id), 0x2c3e50).setTitle('🏦 Braquage')], components: heistRow(id), allowedMentions: { users: [] } }).catch(() => {});
+      // On met à jour le message du braquage en répondant au clic (plus fiable qu'une modification séparée)
+      const view = { embeds: [embed(heistText(h, i.guild.id), 0x2c3e50).setTitle('🏦 Braquage')], components: heistRow(id), allowedMentions: { users: [] } };
+      await i.update(view).catch(async () => { await i.deferUpdate().catch(() => {}); await i.message?.edit(view).catch(() => {}); });
+      if (fromBank) await i.followUp({ content: `🏦 Il te manquait ${money(fromBank)} sur toi : c'est pris dans ta banque.`, flags: MessageFlags.Ephemeral }).catch(() => {});
       const fm = heistMult(i.guild.id, i.user.id);
       await i.followUp({ content: `🔫 Tu es dans l'équipe ! (${h.crew.length}/${HEIST.MAX_P})${fm < HEIST.MULT ? `\n😮‍💨 Tu as déjà braqué dans l'heure : si ça passe, tu repars avec ta mise ${fmtMult(fm)}.` : ''}`, flags: MessageFlags.Ephemeral }).catch(() => {});
       if (h.crew.length >= HEIST.MAX_P) runHeist(i.guild, id).catch(() => {});

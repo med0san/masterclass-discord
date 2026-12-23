@@ -25,12 +25,14 @@ async function checkBirthdays(client) {
       if (b.day !== now.d || b.month !== now.m) continue;
       const member = await guild.members.fetch(uid).catch(() => null);
       if (!member) continue;
-      db.user(guild.id, uid).coins += 500;
+      // 🎁 Cadeau seulement si la date a été enregistrée au moins 30 jours avant (anti-triche)
+      const gift = b.setAt && Date.now() - b.setAt >= 30 * 86_400_000;
+      if (gift) db.user(guild.id, uid).coins += 500;
       const age = b.year ? ` (${now.y - b.year} ans !)` : '';
       ch.send({
         content: `@everyone`,
         allowedMentions: { parse: ['everyone'], users: [uid] },
-        embeds: [embed(`🎂 **Joyeux anniversaire ${member}**${age} ! 🎉🎈\nLe serveur t'offre ${money(500)} 🎁`, cfg.COLOR_GOLD).setThumbnail(member.displayAvatarURL())],
+        embeds: [embed(`🎂 **Joyeux anniversaire ${member}**${age} ! 🎉🎈\n${gift ? `Le serveur t'offre ${money(500)} 🎁` : ''}`, cfg.COLOR_GOLD).setThumbnail(member.displayAvatarURL())],
       }).catch(() => {});
     }
     db.save();

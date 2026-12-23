@@ -1,7 +1,7 @@
 const { SlashCommandBuilder, PermissionFlagsBits, MessageFlags } = require('discord.js');
 const cfg = require('../config');
 const db = require('../db');
-const { embed, ok, err, parseDuration, fmt } = require('../utils');
+const { embed, ok, err, parseDuration, fmt, isAdmin } = require('../utils');
 const { scheduleReminder } = require('../features/timers');
 
 const MONTHS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
@@ -21,9 +21,11 @@ module.exports = [
       if (sub === 'definir') {
         const day = i.options.getInteger('jour'), month = i.options.getInteger('mois'), year = i.options.getInteger('annee');
         if (day > new Date(2024, month, 0).getDate()) return i.reply({ embeds: [err('Cette date n\'existe pas 🤨')], flags: MessageFlags.Ephemeral });
-        g.birthdays[i.user.id] = { day, month, year: year || null };
+        // Une seule fois : on ne peut plus changer sa date (sinon on la met à aujourd'hui pour toucher le cadeau)
+        if (g.birthdays[i.user.id] && !isAdmin(i.member)) return i.reply({ embeds: [err('Ton anniversaire est déjà enregistré. Pour le changer, demande à un admin.')], flags: MessageFlags.Ephemeral });
+        g.birthdays[i.user.id] = { day, month, year: year || null, setAt: Date.now() };
         db.save();
-        return i.reply({ embeds: [ok(`Anniversaire enregistré : **${day} ${MONTHS[month - 1]}** 🎂 Le serveur te le souhaitera (avec un cadeau 🎁) !`)], flags: MessageFlags.Ephemeral });
+        return i.reply({ embeds: [ok(`Anniversaire enregistré : **${day} ${MONTHS[month - 1]}** 🎂 Le serveur te le souhaitera ! 🎁 Le cadeau de 500 pièces est offert si la date a été enregistrée au moins 30 jours avant.`)], flags: MessageFlags.Ephemeral });
       }
       if (sub === 'supprimer') { delete g.birthdays[i.user.id]; db.save(); return i.reply({ embeds: [ok('Anniversaire retiré.')], flags: MessageFlags.Ephemeral }); }
       const now = new Date();

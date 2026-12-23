@@ -64,9 +64,11 @@ const needAuth = (req, res, next) => { const u = currentUser(req); if (!u) retur
 
 /* ---------------- application web ---------------- */
 const app = express();
+const soiree = require("./soiree"); // Raclette Royale, le jeu de soirée : /soiree/tv sur la télé, /soiree sur les téléphones
 app.disable("x-powered-by");
 app.set("trust proxy", 1);
 app.use((req, res, next) => { res.setHeader("X-Content-Type-Options", "nosniff"); res.setHeader("Referrer-Policy", "same-origin"); next(); });
+app.use(soiree.middleware("/soiree"));
 app.use("/api/ai", express.json({ limit: "8mb" }));                         // les photos envoyées au Prof IA
 app.use("/api/ai-worker/result", express.text({ type: "*/*", limit: "4mb" })); // réponse brute du modèle local
 app.use(express.json({ limit: "2mb" }));
@@ -237,9 +239,10 @@ app.use(express.static(path.join(__dirname, "public"), { extensions: ["html"], s
 } }));
 app.use((req, res) => res.status(404).send("Page introuvable"));
 
-app.listen(CFG.port, async () => {
+const httpServer = app.listen(CFG.port, async () => {
   console.log(`\n✔ Site lancé : ${CFG.publicUrl}`);
   console.log(`  Adresse de redirection à mettre dans le portail Discord (OAuth2 → Redirects) :\n  ${REDIRECT}\n`);
   await resolveGuild().catch(() => {});
   bot.start().catch(e => console.error("❌ Le bot n'a pas pu démarrer :", e.message));
 });
+soiree.attach(httpServer, "/soiree");

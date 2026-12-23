@@ -1,0 +1,8 @@
+import { open } from './shots.mjs'; import fs from 'fs'; import { execSync } from 'child_process';
+const [id, n = 9, every = 4, max = 16, speed = 1, start = 0] = process.argv.slice(2); const dir = '/tmp/s/' + id; fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
+const { b, tv, phone, errs } = await open({ w: 960, h: 540 }); const p1 = await phone('Med'); const auto = fs.readFileSync('test/auto.js', 'utf8'); await p1.waitForTimeout(500);
+await tv.evaluate(([n, id]) => { for (let i = 0; i < n; i++) __rr.bots.add(); __rr.st.prog = new Set([id]); __rr.voice.on = false; __rr.world.lockQ = true; }, [+n, id]); await tv.waitForTimeout(500); await p1.evaluate(auto);
+await tv.evaluate(([s, id]) => { __rr.clock.speed = s; __rr.show.phase = 'jeu'; __rr.ui.clear(); __rr.music(null); window.__fin = 0; __rr.GAMES.find(g => g.id === id).run(() => __rr.show.here()).then(() => { window.__fin = 1; }, e => { window.__fin = 1; window.__err = String(e.stack || e); }); }, [+speed, id]); if (+start) await tv.waitForTimeout(+start * 1000); let i = 0; for (; i < +max; i++) { await tv.screenshot({ path: `${dir}/${String(i).padStart(2, '0')}.jpg`, type: 'jpeg', quality: 70 }); if (i % 4 === 1) await p1.screenshot({ path: `${dir}/ph${i}.jpg`, type: 'jpeg', quality: 60 }); if (await tv.evaluate(() => window.__fin)) break; await tv.waitForTimeout(+every * 1000); }
+console.log(id, 'images', i, 'fini', await tv.evaluate(() => [window.__fin, Math.round(__rr.clock.t), Math.round(__rr.world.fps), window.__err || '']), errs.slice(0, 6)); await b.close();
+execSync(`montage ${dir}/[0-9]*.jpg -tile 4x -geometry 480x270+3+3 ${dir}/m.jpg`);
+try { execSync(`montage ${dir}/ph*.jpg -tile 5x -geometry 260x520+3+3 ${dir}/p.jpg`); } catch (e) { }

@@ -37,7 +37,7 @@ export const show = {
     }
     else if (d.k === 'x') { if (typeof d.x === 'number') p.in.x = clamp(d.x, -1, 1); if (typeof d.y === 'number') p.in.y = clamp(d.y, -1, 1); if ('h' in d) p.in.h = !!d.h; if (typeof d.sc === 'number' && isFinite(d.sc)) { p.live = d.sc; } if (typeof d.ax === 'number' && typeof d.ay === 'number') p.aim = { x: clamp(d.ax, 0, 1), y: clamp(d.ay, 0, 1) }; if (d.tap) p.ev.push(d.tap); }
     else if (d.k === 'a') this.answer(p, d.n, d.v); else if (d.k === 'dr') { if (this.cur && this.cur.n === d.n) this.cur.draft.set(p.id, d.v); }
-    else if (d.k === 're') this.react(p, d.e); else if (d.k === 'dos') { for (const q in (d.v || {})) { if (p.dq && p.dqi && !p.dqi.includes(q)) continue; const v = String(d.v[q] || '').trim().slice(0, 90); if (v) p.dossier[q] = v; else delete p.dossier[q]; } this.onChange && this.onChange(); }
+    else if (d.k === 're') this.react(p, d.e); else if (d.k === 'dos') { for (const q in (d.v || {})) { if (p.dq && p.dqi && !p.dqi.includes(q)) continue; const v = String(d.v[q] || '').trim().slice(0, 90); if (v) p.dossier[q] = v; else delete p.dossier[q]; } }
     else if (d.k === 'vip' && id === this.vip) this.onVip && this.onVip(d.a, d.v);
   },
   arrive(p) {

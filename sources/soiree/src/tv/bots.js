@@ -8,7 +8,7 @@ export const bots = {
   add() { const n = NAMES.find(x => !show.players.some(p => p.name === x)); if (!n || show.players.length >= 12) return; const p = { id: 'b' + Math.random().toString(36).slice(2, 7), name: n, color: show.freeColor(), av: null, score: 0, on: true, bot: true, ready: true, dossier: {}, in: {}, ev: [] }; show.players.push(p); show.arrive(p); show.onChange && show.onChange(); return p; },
   fillDossier(p, qs) { qs.forEach(q => { p.dossier[q.id] = pick(TXT); }); },
   react(p, d) {
-    if (d.n == null || !['text', 'choice', 'draw'].includes(d.s)) return; const n = d.n;
+    if (d.n == null) return; const n = d.n; if (d.s === 'mg') { const T = Math.max(3, d.end - clock.t); let k = 0; const f = () => { k++; p.live = d.lower ? undefined : d.bot * Math.min(1, k / 5); if (k < 5) clock.sleep(T * .15, false).then(f); else show.answer(p, n, d.bot); }; clock.sleep(T * .2, false).then(f); return; } if (!['text', 'choice', 'draw'].includes(d.s)) return;
     const v = d.s === 'text' ? d.items.map(() => pick(TXT)) : d.s === 'draw' ? scrib() : pick(d.opts.filter(o => !o.dis)).v;
     clock.sleep(rnd(1.5, Math.min(9, Math.max(2, (d.left || 12) * .6))), false).then(() => show.answer(p, n, v));
   }

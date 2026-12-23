@@ -23,3 +23,11 @@ export const list = a => a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') +
 export const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 /** « de Med », « d'Inès » */
 export const de = n => /^[aeiouyhàâéèêëîïôûœ]/i.test(n) ? `d'${n}` : `de ${n}`;
+
+/** Pioche n éléments jamais sortis sur cette télé : d'abord les nouveaux, puis les anciens. */
+export function fresh(key, arr, n = 1, old = []) {
+  const id = v => typeof v === 'string' ? v : v.id || v.q || v.c || JSON.stringify(v); let seen = []; try { seen = JSON.parse(localStorage['rr_q_' + key] || '[]'); } catch (e) { }
+  const S = new Set(seen); let out = [...shuffle(arr.filter(v => !S.has(id(v)))), ...shuffle(old.filter(v => !S.has(id(v))))].slice(0, n);
+  if (out.length < n) { seen = []; out = [...out, ...shuffle([...arr, ...old].filter(v => !out.includes(v)))].slice(0, n); }
+  try { localStorage['rr_q_' + key] = JSON.stringify([...seen, ...out.map(id)].slice(-600)); } catch (e) { } return out;
+}

@@ -7,7 +7,7 @@ const load = u => new Promise(r => { if (!u) return r(null); const i = new Image
 const F = 'Bricolage Grotesque Variable', S = 'Shrikhand';
 function wrap(x, t, w) { const o = []; let l = ''; for (const m of t.split(' ')) { const n = l ? l + ' ' + m : m; if (x.measureText(n).width > w && l) { o.push(l); l = m; } else l = n; } if (l) o.push(l); return o; }
 export async function gazette(trophies) {
-  const W = 1200, H = 1700, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), P = show.players.filter(p => p.ready).sort((a, b) => b.score - a.score), im = new Map(); for (const p of P) im.set(p.id, await load(p.av));
+  const W = 1200, H = 1700, c = document.createElement('canvas'); c.width = W; c.height = H; const x = c.getContext('2d'), P = show.players.filter(p => p.ready && (p.on || p.bot || p.score > 0)).sort((a, b) => b.score - a.score), im = new Map(); for (const p of P) im.set(p.id, await load(p.av));
   const face = (p, X, Y, r) => { x.save(); x.beginPath(); x.arc(X, Y, r + r * .11, 0, 7); x.fillStyle = COLORS[p.color].c; x.fill(); x.beginPath(); x.arc(X, Y, r, 0, 7); x.clip(); const i = im.get(p.id); if (i) x.drawImage(i, X - r, Y - r, r * 2, r * 2); else { x.fillStyle = PAL.creme; x.fill(); x.fillStyle = PAL.encre; x.font = `800 ${r}px "${F}"`; x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(p.name[0], X, Y); } x.restore(); x.textAlign = 'left'; x.textBaseline = 'alphabetic'; };
   const T = (t, X, Y, f, col = PAL.encre, al = 'left') => { x.font = f; x.fillStyle = col; x.textAlign = al; x.fillText(t, X, Y); x.textAlign = 'left'; };
   x.fillStyle = PAL.roseP; x.fillRect(0, 0, W, H); x.fillStyle = PAL.vert; x.fillRect(0, 0, W, 210); // fromage qui coule sous le titre

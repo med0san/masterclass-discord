@@ -49,7 +49,8 @@ function onSocket(ws, ip) {
         if (r && r.key === m.key) { if (r.tv && r.tv !== ws) { send(r.tv, { t: 'fin', why: 'ailleurs' }); r.tv.close(); } }
         else {
           if (rooms.size >= MAX_ROOMS) return send(ws, { t: 'err', why: 'plein' });
-          r = { code: newCode(), key: crypto.randomBytes(12).toString('hex'), tv: null, phones: new Map(), seq: 0, timer: null };
+          const again = typeof m.code === 'string' && /^[A-Z]{4}$/.test(m.code) && !rooms.has(m.code) && /^[0-9a-f]{24}$/.test(m.key || ''); // la télé revient après un redémarrage du serveur
+          r = { code: again ? m.code : newCode(), key: again ? m.key : crypto.randomBytes(12).toString('hex'), tv: null, phones: new Map(), seq: 0, timer: null };
           rooms.set(r.code, r);
         }
         role = 'tv'; room = r; r.tv = ws; clearTimeout(r.timer);
@@ -65,7 +66,7 @@ function onSocket(ws, ip) {
         const back = !!id;
         if (!id) {
           if (r.phones.size >= MAX_PHONES) return send(ws, { t: 'err', why: 'complet' });
-          id = 'p' + (++r.seq); r.phones.set(id, { secret, ws: null });
+          id = 'p' + crypto.createHash('sha256').update(r.code + secret).digest('hex').slice(0, 10); r.phones.set(id, { secret, ws: null });
         }
         const p = r.phones.get(id); if (p.ws && p.ws !== ws) { const old = p.ws; p.ws = null; send(old, { t: 'fin', why: 'ailleurs' }); old.close(); }
         p.ws = ws; role = 'phone'; room = r; me = id;

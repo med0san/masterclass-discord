@@ -1,10 +1,10 @@
-import { clock, shuffle, esc, pick, list } from '../clock.js';
-import { world } from '../scene.js'; import { ui, av } from '../ui.js'; import { show } from '../show.js'; import { say } from '../voice.js'; import { sfx, music } from '../audio.js'; import { DESSINS } from '../content.js'; import { render, clean } from '../../shared/draw.js';
+import { fresh, clock, shuffle, esc, pick, list } from '../clock.js';
+import { world } from '../scene.js'; import { ui, av } from '../ui.js'; import { show } from '../show.js'; import { say } from '../voice.js'; import { sfx, music } from '../audio.js'; import { DESSINS } from '../content.js'; import { DESSINS2 } from '../content2.js'; import { render, clean } from '../../shared/draw.js';
 export default {
   id: 'faussaire', name: 'Le faussaire', short: 'Un imposteur dessine au hasard', min: 4, curses: ['envers', 'pinceau', 'brume'],
   rules: n => `Tout le monde dessine la même chose. Sauf ${n >= 8 ? 'deux faussaires, qui ne savent' : 'un faussaire, qui ne sait'} pas quoi dessiner. Regardez les dessins, débattez, et votez. ${n >= 8 ? 'Les faussaires ne se connaissent pas.' : ''}`,
   async run(R) {
-    const packs = shuffle(DESSINS); let last = [];
+    const packs = fresh('dessins', DESSINS2, 2, DESSINS); let last = [];
     for (let m = 0; m < 2; m++) {
       let l = R(); if (l.length < 4) return; const nf = l.length >= 8 ? 2 : 1, T = packs[m], word = pick(T.w), pool = l.filter(p => !last.includes(p)); const fx = shuffle(pool.length >= nf ? pool : l).slice(0, nf); last = fx;
       world.meule.go('cote'); world.view('question'); show.line({ state: 'write' }); l.forEach(p => ui.tag(p)); music('pense');

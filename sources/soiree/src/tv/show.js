@@ -31,17 +31,17 @@ export const show = {
   msg(id, d) {
     const p = this.P(id); if (!p || !d) return;
     if (d.k === 'hi') {
-      const neuf = !p.ready; let nm = String(d.name || '').replace(/\s+/g, ' ').trim().slice(0, 12) || 'Joueur'; const taken = n => this.players.some(q => q !== p && q.ready && q.name.toLowerCase() === n.toLowerCase()); if (taken(nm)) { let i = 2; while (taken(nm + ' ' + i)) i++; nm += ' ' + i; }
+      let neuf = !p.ready; let nm = String(d.name || '').replace(/\s+/g, ' ').trim().slice(0, 12) || 'Joueur'; const old = neuf && this.players.find(q => q !== p && q.ready && !q.on && !q.bot && q.name.toLowerCase() === nm.toLowerCase()); if (old) { p.score = old.score; p.gain = old.gain; p.dossier = old.dossier; p.dq = old.dq; p.color = old.color; if (this.stat[old.id]) { this.stat[p.id] = this.stat[old.id]; delete this.stat[old.id]; } for (const l of this.log) { if (l.id === old.id) l.id = p.id; if (l.v === old.id) l.v = p.id; } for (const o of this.drawings) if (o.id === old.id) o.id = p.id; this.kick(old.id); p.back = true; } const taken = n => this.players.some(q => q !== p && q.ready && q.name.toLowerCase() === n.toLowerCase()); if (taken(nm)) { let i = 2; while (taken(nm + ' ' + i)) i++; nm += ' ' + i; }
       p.name = nm; if (typeof d.av === 'string' && /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(d.av) && d.av.length < 90000) p.av = d.av;
       p.ready = true; if (neuf) this.arrive(p); else { const c = world.chars.get(id); if (c) c.setAvatar(p.av); ui.tag(p); } this.elect(); this.resend(p); this.onChange && this.onChange();
     }
-    else if (d.k === 'x') { if (typeof d.x === 'number') p.in.x = clamp(d.x, -1, 1); if (typeof d.y === 'number') p.in.y = clamp(d.y, -1, 1); if ('h' in d) p.in.h = !!d.h; if (d.tap) p.ev.push(d.tap); }
+    else if (d.k === 'x') { if (typeof d.x === 'number') p.in.x = clamp(d.x, -1, 1); if (typeof d.y === 'number') p.in.y = clamp(d.y, -1, 1); if ('h' in d) p.in.h = !!d.h; if (typeof d.sc === 'number' && isFinite(d.sc)) { p.live = d.sc; } if (typeof d.ax === 'number' && typeof d.ay === 'number') p.aim = { x: clamp(d.ax, 0, 1), y: clamp(d.ay, 0, 1) }; if (d.tap) p.ev.push(d.tap); }
     else if (d.k === 'a') this.answer(p, d.n, d.v); else if (d.k === 'dr') { if (this.cur && this.cur.n === d.n) this.cur.draft.set(p.id, d.v); }
-    else if (d.k === 're') this.react(p, d.e); else if (d.k === 'dos') { for (const q in (d.v || {})) { const v = String(d.v[q] || '').trim().slice(0, 90); if (v) p.dossier[q] = v; else delete p.dossier[q]; } this.onChange && this.onChange(); }
+    else if (d.k === 're') this.react(p, d.e); else if (d.k === 'dos') { for (const q in (d.v || {})) { if (p.dq && p.dqi && !p.dqi.includes(q)) continue; const v = String(d.v[q] || '').trim().slice(0, 90); if (v) p.dossier[q] = v; else delete p.dossier[q]; } this.onChange && this.onChange(); }
     else if (d.k === 'vip' && id === this.vip) this.onVip && this.onVip(d.a, d.v);
   },
   arrive(p) {
-    const c = world.add(p); ui.tag(p); if (!p.score && this.phase !== 'lobby') { const s = this.here().filter(q => q !== p).map(q => q.score); p.score = s.length ? Math.min(...s) : 0; }
+    const c = world.add(p); ui.tag(p); if (!p.score && !p.back && this.phase !== 'lobby') { const s = this.here().filter(q => q !== p).map(q => q.score); p.score = s.length ? Math.min(...s) : 0; }
     if (this.phase === 'jeu') { c.place(0, 2); c.root.visible = false; return; } c.pos.set(rnd(-4, 4), 9, 2); c.set('fall'); sfx.chute(); setTimeout(() => sfx.boing(), 800); setTimeout(() => { if (this.phase !== 'jeu') this.line(); }, 900);
   },
   line(o) { world.row(this.players.filter(p => p.ready).map(p => p.id), o); },

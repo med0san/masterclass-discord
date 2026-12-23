@@ -1,11 +1,11 @@
-import { clock, shuffle, esc, pick, list } from '../clock.js';
-import { world } from '../scene.js'; import { ui, av, chip } from '../ui.js'; import { show } from '../show.js'; import { say } from '../voice.js'; import { sfx, music } from '../audio.js'; import { QUI } from '../content.js';
+import { fresh, clock, shuffle, esc, pick, list } from '../clock.js';
+import { world } from '../scene.js'; import { ui, av, chip } from '../ui.js'; import { show } from '../show.js'; import { say } from '../voice.js'; import { sfx, music } from '../audio.js'; import { QUI } from '../content.js'; import { QUI2 } from '../content2.js';
 export default {
   id: 'qui', name: 'Qui de nous ?', short: 'Votez pour la bonne personne', min: 3, curses: ['envers', 'brume', 'savon'],
   rules: 'Une question, vingt secondes, un nom. Si tu votes comme la majorité, tu gagnes. Et si tu votes pour toi et que tu es élu, ça rapporte double.',
   async run(R) {
     world.meule.go('cote'); world.view('question'); show.line({ state: 'think' });
-    for (const q of shuffle(QUI).slice(0, 5)) {
+    for (const q of fresh('qui', QUI2, 5, QUI)) {
       const l = R(); if (l.length < 3) return; music('pense');
       ui.panel(`<div class="q"><h2 class="big">Qui de nous <span>${esc(q)}</span></h2><p class="hint" id="n">Votez sur vos téléphones</p></div>`, 'side'); ui.fit(ui.$('.big'), 5.2, 2.4);
       l.forEach(p => { ui.tag(p); world.chars.get(p.id).set('think'); }); say(`Qui de nous ${q}`, { mood: pick(['normal', 'louche']) });

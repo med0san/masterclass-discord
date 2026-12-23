@@ -1,5 +1,5 @@
-import { clock, shuffle, esc, pick } from '../clock.js';
-import { world } from '../scene.js'; import { ui, av, chip } from '../ui.js'; import { show } from '../show.js'; import { say } from '../voice.js'; import { sfx, music } from '../audio.js'; import { VANNES, FINALES } from '../content.js';
+import { fresh, clock, shuffle, esc, pick } from '../clock.js';
+import { world } from '../scene.js'; import { ui, av, chip } from '../ui.js'; import { show } from '../show.js'; import { say } from '../voice.js'; import { sfx, music } from '../audio.js'; import { VANNES, FINALES } from '../content.js'; import { VANNES2, FINALES2 } from '../content2.js';
 const fill = (q, l, not = []) => q.replace(/\{j\}/g, () => { const c = l.filter(p => !not.includes(p)); return pick(c.length ? c : l).name; });
 const NUL = ['(était occupé à manger)', '(a renversé son poêlon)', '(cherche encore)', '(plus de batterie, plus d’idée)'];
 export default {
@@ -7,7 +7,7 @@ export default {
   rules: 'Tu reçois un début de phrase, et quelqu’un d’autre reçoit le même. Écrivez la meilleure bêtise. Ensuite la table vote. Sois drôle, ou sois battu.',
   async run(R) {
     let l = shuffle(R()); if (l.length < 4) return; world.meule.go('cote'); world.view('question'); show.line({ state: 'write' });
-    const qs = shuffle(VANNES), two = l.length < 8, duels = [];
+    const qs = fresh('vannes', VANNES2, l.length, VANNES), two = l.length < 8, duels = [];
     if (two) for (let i = 0; i < l.length; i++) duels.push([l[i], l[(i + 1) % l.length]]);
     else for (let i = 0; i < l.length; i += 2) duels.push(i + 1 < l.length ? [l[i], l[i + 1]] : [l[i], l[0]]);
     const D = duels.map(d => ({ a: d, q: fill(qs.pop(), l, d), r: [] })); const mine = new Map(l.map(p => [p.id, D.filter(d => d.a.includes(p))]));
@@ -29,11 +29,11 @@ export default {
       const W = w >= 0 && d.a[ord[w]], L = w >= 0 && d.a[ord[1 - w]]; await say(w < 0 ? pick(['Égalité. Aussi nuls l’un que l’autre.', 'Égalité ! Partagez une patate.']) : solo ? `Unanimité ! ${W.name} écrase ${L.name}.` : pick([`${W.name} l’emporte.`, `Point pour ${W.name}. ${L.name}, ressers-toi à manger.`, `Bien joué ${W.name}.`]), { mood: w < 0 ? 'triste' : 'content' }); await clock.sleep(.6);
     }
     // toute la table sur la même phrase
-    l = R(); if (l.length < 5) return; const q = fill(pick(FINALES), l); world.meule.go('cote'); music('action'); show.line({ state: 'write' }); l.forEach(p => ui.tag(p));
+    l = R(); if (l.length < 5) return; const q = fill(fresh('finales', FINALES2, 1, FINALES)[0], l); world.meule.go('cote'); music('action'); show.line({ state: 'write' }); l.forEach(p => ui.tag(p));
     ui.panel(`<div class="q"><h3>Dernière vanne, tout le monde sur la même phrase</h3><h2 class="big">${esc(q)}</h2></div>`, 'side'); ui.fit(ui.$('.big'), 4.6, 2.4); say(q.replace(/_+/g, '…'));
     const r = await show.ask(l, () => ({ s: 'text', items: [{ q, ph: 'Ta réponse' }], max: 60 }), { time: 50, onAns: p => ui.tag(p, { st: 'ok' }) });
     const an = shuffle(l.filter(p => r.get(p.id) && String(r.get(p.id)[0] || '').trim()).map(p => ({ p, r: String(r.get(p.id)[0]).trim().slice(0, 80), v: [] }))); if (an.length < 2) return;
-    world.meule.go('haut'); music('lobby'); ui.panel(`<h2 class="vq">${esc(q)}</h2><div class="mur n${an.length}">${an.map((a, i) => `<div class="rep in" data-i="${i}"><p>${esc(a.r)}</p><div class="vv"></div></div>`).join('')}</div>`, 'full'); ui.fit(ui.$('.vq'), 3, 1.8); ui.$$('.rep p').forEach(e => ui.fit(e, 2.3, 1.3)); sfx.choc();
+    world.meule.go('haut'); music('lobby'); ui.panel(`<h2 class="vq">${esc(q)}</h2><div class="mur n${an.length}">${an.map((a, i) => `<div class="rep in" data-i="${i}"><p>${esc(a.r)}</p><div class="vv"></div></div>`).join('')}</div>`, 'full haute'); ui.fit(ui.$('.vq'), 3, 1.8); ui.$$('.rep p').forEach(e => ui.fit(e, 2.3, 1.3)); sfx.choc();
     const now = R(); now.forEach(p => ui.tag(p)); say('Votez pour la meilleure. Pas la vôtre, bien sûr.');
     const vr = await show.ask(now, p => ({ s: 'choice', title: 'La meilleure ?', cols: 1, opts: an.map((a, i) => ({ v: i, label: a.r, dis: a.p === p })) }), { time: 28, minimum: 3, onAns: p => ui.tag(p, { st: 'ok' }) });
     for (const [id, i] of vr) if (an[i] && an[i].p.id !== id) an[i].v.push(show.P(id)); sfx.roul(); await clock.sleep(1.3);

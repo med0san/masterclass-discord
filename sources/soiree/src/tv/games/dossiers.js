@@ -1,5 +1,6 @@
 import { clock, shuffle, esc, pick } from '../clock.js';
-import { world } from '../scene.js'; import { ui, av } from '../ui.js'; import { show } from '../show.js'; import { say } from '../voice.js'; import { sfx, music } from '../audio.js'; import { DOSSIERS } from '../content.js';
+import { world } from '../scene.js'; import { ui, av } from '../ui.js'; import { show } from '../show.js'; import { say } from '../voice.js'; import { sfx, music } from '../audio.js'; import { DOSSIERS as D1 } from '../content.js'; import { DOSSIERS2 } from '../content2.js';
+const DOSSIERS = [...DOSSIERS2, ...D1];
 export default {
   id: 'dossiers', name: 'Les dossiers secrets', short: 'Qui a écrit ça ?', min: 4, curses: ['envers', 'brume', 'savon'],
   rules: 'J’ai lu vos dossiers secrets. Tous. Je vous lis une réponse, et vous trouvez qui l’a écrite. L’auteur gagne des points pour chaque personne qui se trompe, alors garde ton sérieux.',

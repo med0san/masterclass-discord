@@ -1,0 +1,10 @@
+import { build } from 'esbuild'; import fs from 'fs'; import zlib from 'zlib';
+const out = '../../cavale/public'; fs.mkdirSync(out + '/fonts', { recursive: true });
+for (const f of fs.readdirSync(out)) if (/\.(js|css|gz)$/.test(f)) fs.rmSync(`${out}/${f}`);
+await build({ entryPoints: ['src/app.js'], bundle: true, minify: true, format: 'esm', splitting: true, target: 'es2020', outdir: out, legalComments: 'none' });
+const leaflet = ['leaflet/dist/leaflet.css', 'maplibre-gl/dist/maplibre-gl.css'].map(f => fs.readFileSync('node_modules/' + f, 'utf8')).join('\n').replace(/url\("data:[^"]+"\)/g, 'none').replace(/url\(images\/[^)]+\)/g, 'none');
+await build({ stdin: { contents: leaflet + fs.readFileSync('src/app.css', 'utf8'), loader: 'css', resolveDir: '.' }, external: ['*.woff2'], bundle: true, minify: true, outfile: out + '/app.css' });
+for (const f of ['index.html', 'sw.js', 'manifest.webmanifest']) fs.copyFileSync('src/' + f, `${out}/${f}`);
+const pol = (p, g, n) => fs.copyFileSync(`node_modules/@fontsource/${p}/files/${p}-latin-${g}-normal.woff2`, `${out}/fonts/${n}-${g}.woff2`); pol('sofia-sans-extra-condensed', 800, 'titre'); pol('sofia-sans', 400, 'texte'); pol('sofia-sans', 700, 'texte');
+for (const f of fs.readdirSync(out)) if (/\.(js|css)$/.test(f)) fs.writeFileSync(`${out}/${f}.gz`, zlib.gzipSync(fs.readFileSync(`${out}/${f}`), { level: 9 }));
+console.log(fs.readdirSync(out).map(f => `${f} ${Math.round(fs.statSync(out + '/' + f).size / 1024)}k`).join('  '));

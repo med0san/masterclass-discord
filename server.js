@@ -65,10 +65,12 @@ const needAuth = (req, res, next) => { const u = currentUser(req); if (!u) retur
 /* ---------------- application web ---------------- */
 const app = express();
 const soiree = require("./soiree"); // Raclette Royale, le jeu de soirée : /soiree/tv sur la télé, /soiree sur les téléphones
+const cavale = require("./cavale"); // Cavale, la chasse à l'homme GPS : /cavale sur les téléphones
 app.disable("x-powered-by");
 app.set("trust proxy", 1);
 app.use((req, res, next) => { res.setHeader("X-Content-Type-Options", "nosniff"); res.setHeader("Referrer-Policy", "same-origin"); next(); });
 app.use(soiree.middleware("/soiree"));
+app.use(cavale.middleware("/cavale"));
 app.use("/api/ai", express.json({ limit: "8mb" }));                         // les photos envoyées au Prof IA
 app.use("/api/ai-worker/result", express.text({ type: "*/*", limit: "4mb" })); // réponse brute du modèle local
 app.use(express.json({ limit: "2mb" }));
@@ -246,3 +248,5 @@ const httpServer = app.listen(CFG.port, async () => {
   bot.start().catch(e => console.error("❌ Le bot n'a pas pu démarrer :", e.message));
 });
 soiree.attach(httpServer, "/soiree");
+cavale.attach(httpServer, "/cavale");
+httpServer.on("upgrade", (req, socket) => { if (!/^\/(soiree|cavale)\/ws(\?|$)/.test(req.url || "")) socket.destroy(); });

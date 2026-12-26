@@ -1,0 +1,36 @@
+/* Le plan de la ville, à nos couleurs : données OpenStreetMap servies par OpenFreeMap (gratuit, sans clé).
+   Voies rapides et voies ferrées sont en rouge exprès : on n'y met jamais les pieds. */
+import L from 'leaflet';
+const NUIT = { terre: '#132053', bati: '#1d2f74', bord: '#132053', rue: '#4560c0', axe: '#6480e0', sentier: '#7f98ec', parc: '#15503f', eau: '#0b5f8f', sport: '#1c6650', texte: '#e8eeff', halo: '#132053', danger: '#e0453e' };
+const JOUR = { terre: '#e6ecf4', bati: '#ccd7e8', bord: '#a9b8d4', rue: '#ffffff', axe: '#ffffff', sentier: '#6f83b5', parc: '#b4dcbb', eau: '#93c6ee', sport: '#9fd2ab', texte: '#17265f', halo: '#ffffff', danger: '#e8362f' };
+function style(n) {
+  const c = n ? NUIT : JOUR, z = (a, b, d, e) => ['interpolate', ['exponential', 1.6], ['zoom'], a, b, d, e], cl = (...l) => ['in', ['get', 'class'], ['literal', l]], tr = (id, filter, paint, layout = {}) => ({ id, type: 'line', source: 'v', 'source-layer': 'transportation', filter, layout: { 'line-cap': 'round', 'line-join': 'round', ...layout }, paint });
+  const nom = ['coalesce', ['get', 'name:fr'], ['get', 'name']], petites = cl('minor', 'service', 'tertiary', 'busway', 'pedestrian'), axes = cl('primary', 'secondary'), rapides = cl('motorway', 'trunk'), dehors = ['!=', ['get', 'brunnel'], 'tunnel'];
+  const txt = (id, couche, filter, layout, paint = {}) => ({ id, type: 'symbol', source: 'v', 'source-layer': couche, filter, layout: { 'text-field': nom, 'text-font': ['Noto Sans Bold'], ...layout }, paint: { 'text-color': c.texte, 'text-halo-color': c.halo, 'text-halo-width': 1.8, ...paint } });
+  return { version: 8, glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf', sources: { v: { type: 'vector', url: 'https://tiles.openfreemap.org/planet' } }, layers: [
+    { id: 'terre', type: 'background', paint: { 'background-color': c.terre } },
+    { id: 'vert', type: 'fill', source: 'v', 'source-layer': 'landcover', filter: cl('grass', 'wood'), paint: { 'fill-color': c.parc, 'fill-opacity': .75 } },
+    { id: 'parc', type: 'fill', source: 'v', 'source-layer': 'park', paint: { 'fill-color': c.parc, 'fill-opacity': .7 } },
+    { id: 'sport', type: 'fill', source: 'v', 'source-layer': 'landuse', filter: cl('pitch', 'stadium', 'playground', 'cemetery'), paint: { 'fill-color': c.sport } },
+    { id: 'eau', type: 'fill', source: 'v', 'source-layer': 'water', paint: { 'fill-color': c.eau } },
+    { id: 'ruisseau', type: 'line', source: 'v', 'source-layer': 'waterway', paint: { 'line-color': c.eau, 'line-width': z(13, 1, 18, 6) } },
+    { id: 'bati', type: 'fill', source: 'v', 'source-layer': 'building', minzoom: 13, paint: { 'fill-color': c.bati } },
+    tr('sentier', cl('path', 'track'), { 'line-color': c.sentier, 'line-width': z(14, 1, 19, 4), 'line-dasharray': [1.2, 1.8] }, { 'line-cap': 'butt' }),
+    tr('rueBord', petites, { 'line-color': c.bord, 'line-width': z(13, 1.6, 18, 17) }), tr('axeBord', axes, { 'line-color': c.bord, 'line-width': z(12, 2.6, 18, 25) }),
+    tr('rue', petites, { 'line-color': c.rue, 'line-width': z(13, .9, 18, 13) }), tr('axe', axes, { 'line-color': c.axe, 'line-width': z(12, 1.6, 18, 20) }),
+    tr('rapide', ['all', rapides, dehors], { 'line-color': c.danger, 'line-width': z(11, 1.6, 18, 22) }), tr('rail', ['all', cl('rail'), dehors], { 'line-color': c.danger, 'line-width': z(12, 1.2, 18, 5) }), tr('railT', ['all', cl('rail'), dehors], { 'line-color': c.danger, 'line-width': z(12, 4, 18, 15), 'line-dasharray': [.18, 1.4] }, { 'line-cap': 'butt' }),
+    txt('nomRue', 'transportation_name', ['any', petites, axes, cl('path')], { 'symbol-placement': 'line', 'text-size': z(14, 11, 18, 16), 'text-font': ['Noto Sans Regular'], 'text-padding': 6 }),
+    txt('lieu', 'poi', ['all', cl('park', 'school', 'college', 'stadium', 'town_hall', 'railway', 'bus', 'playground', 'library', 'place_of_worship', 'museum', 'hospital', 'pharmacy', 'police', 'cinema', 'swimming', 'sports_centre', 'pitch'), ['<=', ['get', 'rank'], 25]], { 'text-size': 12, 'text-max-width': 8, 'text-font': ['Noto Sans Regular'], 'text-padding': 12 }, { 'text-opacity': .85 }),
+    txt('quartier', 'place', cl('suburb', 'quarter', 'neighbourhood', 'village', 'town'), { 'text-size': z(12, 13, 16, 19), 'text-max-width': 8 }, { 'text-opacity': .75 })
+  ] };
+}
+const MERCI = '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
+let lib = null; const charger = () => lib || (lib = Promise.all([import('maplibre-gl'), import('@maplibre/maplibre-gl-leaflet')]).catch(e => { lib = null; throw e; }));
+export async function poserFond(carte, n) {
+  const el = carte.getContainer(); el.classList.toggle('sombre', n); carte.attributionControl.addAttribution(MERCI); let ok = false;
+  const secours = () => { if (ok || carte.secours || !el.isConnected || !carte._loaded) return; carte.secours = true; el.classList.add('raster'); carte.addLayer(L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, referrerPolicy: 'strict-origin-when-cross-origin' })); }; // téléphone sans WebGL, ou service en panne
+  const t = setTimeout(secours, 9000);
+  try { await charger(); if (!carte._loaded || !el.isConnected) return clearTimeout(t); const g = L.maplibreGL({ style: style(n), interactive: false, attributionControl: false, pixelRatio: Math.min(2, devicePixelRatio || 1) }).addTo(carte), m = g.getMaplibreMap(); m.once('idle', () => { ok = true; clearTimeout(t); }); m.on('error', () => {}); }
+  catch (e) { clearTimeout(t); secours(); }
+}
+export const prechauffer = () => charger().catch(() => {});

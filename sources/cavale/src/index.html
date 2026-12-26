@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content">
+<title>Cavale</title>
+<meta name="description" content="La chasse à l'homme grandeur nature, avec tes potes et ton téléphone. Gratuit, jusqu'à 30.">
+<meta name="theme-color" content="#101f5c">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Cavale">
+<meta property="og:title" content="Cavale : la chasse à l'homme en vrai">
+<meta property="og:description" content="Rejoins la partie avec ton téléphone.">
+<meta property="og:image" content="https://maths.zetsu.fr/cavale/icone-512.png">
+<base href="/cavale/">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icone-192.png">
+<link rel="apple-touch-icon" href="icone-180.png">
+<link rel="preload" href="fonts/titre-800.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<section class="ecran" id="accueil">
+  <canvas id="rue" aria-hidden="true"></canvas>
+  <div class="colonne bas">
+    <h1 class="plaque enseigne"><i></i><i></i><i></i><i></i><span>Cavale</span></h1>
+    <p class="chapo">Des chasseurs, des fugitifs, ta ville. Trouve la sortie avant qu’ils te trouvent.</p>
+    <div id="reprendre"></div>
+    <form id="entree" autocomplete="off">
+      <label for="nom">Ton prénom</label>
+      <input id="nom" maxlength="14" autocapitalize="words" enterkeyhint="done">
+      <button class="btn plein" type="button" data-a="creer">Créer une partie</button>
+      <label for="code">Ou entre le code de tes potes</label>
+      <div class="ligne"><input id="code" inputmode="numeric" maxlength="4" pattern="[0-9]*" autocomplete="off" aria-label="Code à 4 chiffres"><button class="btn blanc" type="submit">Rejoindre</button></div>
+    </form>
+    <p class="erreur" id="erreur" role="alert"></p>
+    <nav class="liens"><button data-a="profil">Mon profil</button><button data-a="regles">Les règles</button><button data-a="installer">Installer</button></nav>
+  </div>
+</section>
+
+<section class="ecran defile" id="profil" hidden><div class="colonne" id="profilCorps"></div></section>
+<section class="ecran defile" id="regles" hidden><div class="colonne" id="reglesCorps"></div></section>
+
+<section class="ecran defile" id="accord" hidden>
+  <div class="colonne">
+    <h1 class="titre">Avant d’entrer</h1>
+    <ul class="consignes">
+      <li><b>Regarde la route, pas ton téléphone.</b> On traverse aux passages piétons, même poursuivi.</li>
+      <li><b>Pas de toits, de voies ferrées, de chantiers ni de propriétés privées.</b> Une cachette dangereuse ne compte pas.</li>
+      <li><b>On touche, on ne plaque pas.</b> Une main sur l’épaule suffit.</li>
+      <li><b>Un souci ? Menu, puis Pause.</b> La partie s’arrête et tout le monde voit où tu es.</li>
+    </ul>
+    <h2>Ce que ton téléphone va demander</h2>
+    <dl class="droits">
+      <dt>Position, obligatoire</dt><dd>Elle est envoyée au serveur pendant la partie pour faire l’arbitre. Les autres la voient seulement quand le jeu la révèle. À la fin, le trajet de chacun est montré au groupe, puis effacé. Rien n’est enregistré.</dd>
+      <dt>Micro, si tu veux</dt><dd>Pour le talkie avec ton équipe. Demandé la première fois que tu parles.</dd>
+      <dt>Appareil photo, si tu veux</dt><dd>Pour scanner un code de capture et pour les missions photo.</dd>
+    </dl>
+    <p class="erreur" id="erreurGps" role="alert"></p>
+    <button class="btn plein" data-a="accepter">Activer le GPS et entrer</button>
+    <button class="lien" data-a="accueil">Revenir</button>
+  </div>
+</section>
+
+<section class="ecran defile" id="salon" hidden>
+  <div class="colonne">
+    <div class="numeros" id="numeros" aria-label="Code de la partie"></div>
+    <div class="ligne"><button class="btn blanc" data-a="partager">Envoyer le lien</button><button class="btn" data-a="qr">QR code</button></div>
+    <button class="moiPerso" id="moiPerso" data-a="persos"></button>
+    <div id="camps"></div>
+    <div id="reglagesResume"></div>
+    <button class="lien" data-a="quitter">Quitter la partie</button>
+  </div>
+  <div class="barreBas" id="barreSalon"></div>
+</section>
+
+<section class="ecran" id="zone" hidden>
+  <div class="cadre"><div class="carte" id="carteZone"></div><div class="viseur" id="viseur" aria-hidden="true"></div></div>
+  <div class="tiroir">
+    <h2>Zone de jeu</h2>
+    <p class="note" id="zoneAide"></p>
+    <label for="rayon" id="rayonTexte"></label>
+    <input type="range" id="rayon" min="150" max="2000" step="50" value="500">
+    <div class="ligne" id="zoneBtns"></div>
+  </div>
+</section>
+
+<section class="ecran" id="jeu" hidden>
+  <div class="carte" id="carte"></div>
+  <div class="haut">
+    <div class="tete">
+      <div class="plaque camp" id="camp"></div>
+      <div class="chrono"><b id="chrono"></b><small id="chronoTexte"></small></div>
+      <button class="rond" data-a="menu" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg></button>
+    </div>
+    <div class="jauge" id="jauge"></div>
+    <div id="bandeaux"></div>
+  </div>
+  <div class="cote">
+    <button class="rond" data-a="recentrer" aria-label="Me recentrer" id="recentrer"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg></button>
+    <button class="rond" data-a="poche" aria-label="Mode poche"><svg viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="2"/><path d="M6 21 18 3"/></svg></button>
+  </div>
+  <div class="bas"><div id="touches"></div><div class="actions" id="actions"></div></div>
+</section>
+
+<section class="ecran defile" id="fin" hidden>
+  <div class="colonne">
+    <h1 class="plaque resultat"><i></i><i></i><i></i><i></i><span id="finTitre"></span></h1>
+    <p class="chapo" id="finTexte"></p>
+    <div class="titres" id="finTitres"></div>
+    <h2>Le film de la partie</h2>
+    <div class="carte film" id="carteFilm"></div>
+    <div class="lecteur"><button class="rond" data-a="film" id="filmBtn" aria-label="Lire"></button><input type="range" id="filmT" min="0" max="1000" value="0" aria-label="Moment de la partie"><b id="filmTemps"></b></div>
+    <h2>Classement</h2>
+    <ol class="rangs" id="finRangs"></ol>
+    <button class="lien" data-a="quitter">Quitter</button>
+  </div>
+  <div class="barreBas" id="barreFin"></div>
+</section>
+
+<div id="miniJeu" hidden></div>
+<div id="appareil" hidden><video playsinline muted></video><p></p><div class="ligne"><button class="btn" data-a="fermerAppareil">Fermer</button><button class="btn plein" data-a="declencher">Prendre la photo</button></div></div>
+<div id="poche" hidden>
+  <div id="pocheAlerte" role="status"></div>
+  <b id="pocheChrono"></b><span id="pocheTexte"></span>
+  <button id="pocheSortir"><i></i><span>Reste appuyé pour rouvrir</span></button>
+</div>
+<div id="alertes" aria-live="assertive"></div>
+<div id="fil" hidden>Reconnexion…</div>
+<dialog id="feuille"><div id="feuilleCorps"></div></dialog>
+<script type="module" src="app.js"></script>
+</body>
+</html>

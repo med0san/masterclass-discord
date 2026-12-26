@@ -120,7 +120,7 @@ function serve(req, res, base) {
 function attach(server, base = '') {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 600 * 1024, perMessageDeflate: false });
   server.on('upgrade', (req, socket, head) => {
-    if ((req.url || '').split('?')[0] !== base + '/ws') { socket.destroy(); return; }
+    if ((req.url || '').split('?')[0] !== base + '/ws') return; // une autre adresse : le tri final est dans server.js
     wss.handleUpgrade(req, socket, head, ws => onSocket(ws));
   });
   const beat = setInterval(() => { for (const ws of wss.clients) { if (!ws.alive) { ws.terminate(); continue; } ws.alive = false; ws.ping(); } }, 20000);

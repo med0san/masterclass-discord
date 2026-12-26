@@ -47,7 +47,7 @@ function trier(elements, z) {
   }
   /* deux arrêts ou deux bancs collés ne comptent que pour un, et on complète avec eux seulement si besoin */
   const r = []; for (const x of l.sort((a, b) => a.rang - b.rang)) { if (x.rang > 1 && (r.length >= ASSEZ || r.some(y => { const p = plan(z, x), q = plan(z, y); return Math.hypot(p[0] - q[0], p[1] - q[1]) < 45; }))) continue; if (r.length < 80) r.push({ la: x.la, ln: x.ln, nom: x.nom }); }
-  return { lieux: r, danger: seg.length > 0 };
+  return { lieux: r, danger: seg.length > 0, sur };
 }
 const distance = (z, a, b) => { const p = plan(z, a), q = plan(z, b); return Math.hypot(p[0] - q[0], p[1] - q[1]); };
 module.exports = { autour, trier, distance };

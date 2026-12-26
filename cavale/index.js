@@ -9,8 +9,9 @@ const lieux = require('./lieux');
 const PERSOS = require('./persos');
 
 const PUB = path.join(__dirname, 'public');
+const VERSION = (() => { try { return JSON.parse(fs.readFileSync(path.join(PUB, 'version.json'), 'utf8')); } catch (e) { return { v: '0', apk: 1 }; } })(); // les téléphones comparent et se rechargent tout seuls
 const VITESSE = +(process.env.CAVALE_VITESSE || 1); // tests uniquement : accélère l'horloge du jeu
-const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json', '.apk': 'application/vnd.android.package-archive' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.png': 'image/png', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.jpg': 'image/jpeg', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.apk': 'application/vnd.android.package-archive' };
 
 const MAX_SALONS = 200, MAX_JOUEURS = 30, MAX_LIEUX = 90;
 const S = 1000, MIN = 60 * S;
@@ -82,13 +83,14 @@ function nomPropre(s, brut, sauf) {
 function chercherLieux(s) {
   if (!s.zone) return; const cle = [s.zone.la.toFixed(4), s.zone.ln.toFixed(4), s.zone.r].join();
   if (s.lieuxCle === cle) return;
-  s.lieuxCle = cle; s.lieuxEtat = 'cherche'; s.lieux = []; s.danger = false;
+  s.lieuxCle = cle; s.lieuxEtat = 'cherche'; s.lieux = []; s.danger = false; s.surs = [];
   lieux.autour(s.zone).then(t => { if (s.lieuxCle === cle && s.phase === 'salon') { ajouterLieux(s, t); pousser(s); } })
     .catch(e => { console.warn('cavale lieux :', e && e.message); if (s.lieuxCle !== cle || s.lieuxEtat !== 'cherche') return; s.lieuxEtat = 'echec'; pousser(s); });
 }
 /* deux sources se complètent : OpenStreetMap lu par le serveur, et le plan déjà chargé sur le téléphone de l'hôte (marche même si la première est en panne) */
 function ajouterLieux(s, t) {
-  const l = t.lieux.filter(x => dist(x, s.zone) < s.zone.r); for (const x of l) if (s.lieux.length < MAX_LIEUX && !s.lieux.some(y => dist(x, y) < 25)) s.lieux.push(x);
+  if (t.danger) { (s.surs = s.surs || []).push(t.sur); s.lieux = s.lieux.filter(x => x.main || t.sur(x)); } // une source voit la voie rapide, l'autre non : on applique toujours la plus prudente
+  const l = t.lieux.filter(x => dist(x, s.zone) < s.zone.r && (s.surs || []).every(f => f(x))); for (const x of l) if (s.lieux.length < MAX_LIEUX && !s.lieux.some(y => dist(x, y) < 25)) s.lieux.push(x);
   if (t.danger) s.danger = true; if (s.lieux.length || s.lieuxEtat === 'echec') s.lieuxEtat = 'ok';
 }
 const lieuxDans = (s, k) => s.lieux.filter(l => dist(l, s.zone) < s.zone.r * k);
@@ -554,12 +556,12 @@ function surSocket(ws, ip) {
   const sortie = setTimeout(() => { if (!p) ws.close(); }, 20000);
   const entrer = (salon, joueur) => {
     s = salon; p = joueur; clearTimeout(sortie); if (p.ws && p.ws !== ws) { const v = p.ws; p.ws = null; envoyer(v, { t: 'fin', pourquoi: 'ailleurs' }); v.close(); }
-    p.ws = ws; envoyer(ws, { t: 'entre', code: s.code, id: p.id, seq: p.seq }); if (s.phase === 'fin' && s.traces) envoyer(ws, s.traces); pousser(s);
+    p.ws = ws; envoyer(ws, { t: 'entre', code: s.code, id: p.id, seq: p.seq, v: VERSION.v }); if (s.phase === 'fin' && s.traces) envoyer(ws, s.traces); pousser(s);
   };
   ws.on('message', (brut, bin) => {
     if (bin) return; const now = Date.now(), dt = (now - der) / 1000; der = now; budget = Math.min(60, budget + dt * 15); octets = Math.min(4e5, octets + dt * 4e4); octets -= brut.length; if (--budget < 0 || octets < 0) return;
     let m; try { m = JSON.parse(brut); } catch (e) { return; } if (!m || typeof m !== 'object') return;
-    if (m.t === 'ping') return envoyer(ws, { t: 'pong' });
+    if (m.t === 'ping') return envoyer(ws, { t: 'pong', v: VERSION.v });
     if (!p) {
       if (!secretOk(m.secret)) return; const non = pourquoi => envoyer(ws, { t: 'refus', pourquoi });
       if (m.t === 'creer') { if (salons.size >= MAX_SALONS) return non('plein'); const n = creerSalon(), j = creerJoueur(n, m.secret, nomPropre(n, m.nom), ws); if (PERSOS[m.perso]) j.perso = m.perso; return entrer(n, j); }
@@ -588,10 +590,12 @@ function servir(req, res, base) {
       if (m.la != null) recevoirPos(s, p, m); const n = Number(m.seq); rep(200, { seq: p.seq, phase: s.phase, a: Number.isFinite(n) && n >= 0 ? p.alertes.filter(e => e.n > n) : [] });
     }); return true;
   }
-  if (req.method !== 'GET' && req.method !== 'HEAD') return false; if (rel === '' || /^\d{4}$/.test(rel)) rel = 'index.html';
+  if (req.method !== 'GET' && req.method !== 'HEAD') return false;
+  if (rel === 'api/etat') { const l = [...salons.values()]; res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify({ v: VERSION.v, enJeu: l.filter(enJeu).length, salons: l.length })); return true; } // à regarder avant un déploiement
+  if (rel === '' || /^\d{4}$/.test(rel)) rel = 'index.html';
   const f = path.normalize(path.join(PUB, rel)); if (!f.startsWith(PUB + path.sep) || !fs.existsSync(f) || !fs.statSync(f).isFile()) return false;
   const ext = path.extname(f), st = fs.statSync(f), tag = `"${st.size.toString(36)}-${Math.floor(st.mtimeMs).toString(36)}"`;
-  const h = { 'Content-Type': TYPES[ext] || 'application/octet-stream', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Cache-Control': ext === '.woff2' ? 'public, max-age=604800' : 'no-cache', ETag: tag };
+  const h = { 'Content-Type': TYPES[ext] || 'application/octet-stream', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'same-origin', 'Cache-Control': ext === '.woff2' ? 'public, max-age=604800' : ext === '.webp' ? 'public, max-age=3600' : 'no-cache', ETag: tag };
   if (ext === '.apk') h['Content-Disposition'] = 'attachment; filename="Cavale.apk"'; if (req.headers['if-none-match'] === tag) { res.writeHead(304, h); res.end(); return true; }
   let file = f; if (/\bgzip\b/.test(req.headers['accept-encoding'] || '') && fs.existsSync(f + '.gz')) { file = f + '.gz'; h['Content-Encoding'] = 'gzip'; h.Vary = 'Accept-Encoding'; }
   h['Content-Length'] = fs.statSync(file).size; res.writeHead(200, h); if (req.method === 'HEAD') res.end(); else fs.createReadStream(file).pipe(res); return true;

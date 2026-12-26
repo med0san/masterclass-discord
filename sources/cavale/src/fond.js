@@ -1,8 +1,8 @@
 /* Le plan de la ville, à nos couleurs : données OpenStreetMap servies par OpenFreeMap (gratuit, sans clé).
    Voies rapides et voies ferrées sont en rouge exprès : on n'y met jamais les pieds. */
 import L from 'leaflet';
-const NUIT = { terre: '#132053', bati: '#1d2f74', bord: '#132053', rue: '#4560c0', axe: '#6480e0', sentier: '#7f98ec', parc: '#15503f', eau: '#0b5f8f', sport: '#1c6650', texte: '#e8eeff', halo: '#132053', danger: '#e0453e' };
-const JOUR = { terre: '#e6ecf4', bati: '#ccd7e8', bord: '#a9b8d4', rue: '#ffffff', axe: '#ffffff', sentier: '#6f83b5', parc: '#b4dcbb', eau: '#93c6ee', sport: '#9fd2ab', texte: '#17265f', halo: '#ffffff', danger: '#e8362f' };
+const NUIT = { terre: '#1d1159', bati: '#2f1f8a', bord: '#1d1159', rue: '#6a55dc', axe: '#8f7bff', sentier: '#a596ff', parc: '#14695c', eau: '#1476b8', sport: '#1b8270', texte: '#f0ebff', halo: '#1d1159', danger: '#ff3d5e' };
+const JOUR = { terre: '#ece6ff', bati: '#d3c8f7', bord: '#b5a7ea', rue: '#ffffff', axe: '#fff6d8', sentier: '#8f7ddb', parc: '#a9e8c4', eau: '#8fd3ff', sport: '#8fdcb0', texte: '#2c1a78', halo: '#ffffff', danger: '#ff2f52' };
 function style(n) {
   const c = n ? NUIT : JOUR, z = (a, b, d, e) => ['interpolate', ['exponential', 1.6], ['zoom'], a, b, d, e], cl = (...l) => ['in', ['get', 'class'], ['literal', l]], tr = (id, filter, paint, layout = {}) => ({ id, type: 'line', source: 'v', 'source-layer': 'transportation', filter, layout: { 'line-cap': 'round', 'line-join': 'round', ...layout }, paint });
   const nom = ['coalesce', ['get', 'name:fr'], ['get', 'name']], petites = cl('minor', 'service', 'tertiary', 'busway', 'pedestrian'), axes = cl('primary', 'secondary'), rapides = cl('motorway', 'trunk'), dehors = ['!=', ['get', 'brunnel'], 'tunnel'];

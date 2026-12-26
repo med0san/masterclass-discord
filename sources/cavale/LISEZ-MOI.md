@@ -16,4 +16,12 @@ Chasse à l'homme GPS entre potes : `/cavale` sur les téléphones, ou l'appli A
 
 L'appli Android affiche le site : elle ne change que si on touche à `android/` (`construire.sh`). Il faut signer avec la même clé, sinon les téléphones refusent la mise à jour. La clé n'est pas dans ce dépôt.
 
-Un déploiement coupe les parties en cours : ne pas pousser pendant que ça joue.
+Un déploiement coupe les parties en cours : regarder `https://maths.zetsu.fr/cavale/api/etat` avant de pousser (`enJeu` doit être à 0).
+
+## Mises à jour
+
+`build.mjs` écrit `version.json`. Les téléphones comparent leur version à celle du serveur et se rechargent tout seuls, sauf pendant une partie. L'APK n'est qu'une coquille autour du site : pas besoin de la réinstaller.
+
+## Images 3D
+
+Les scripts Blender sont dans `3d/` (`pip install bpy`). `lot.py` rend les personnages, `rue_final.py` la rue, `cle.py` l'affiche, `icones3d.py` les icônes, `exporter.py` convertit tout dans `cavale/public/img`. Voitures, banc, poubelle et bouche à incendie : KayKit City Builder Bits (CC0). Police : Bungee (OFL).

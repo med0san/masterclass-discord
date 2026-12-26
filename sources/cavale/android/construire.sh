@@ -4,7 +4,7 @@ set -e; cd "$(dirname "$0")"; BT=$ANDROID_HOME/build-tools/35.0.0; PF=$ANDROID_H
 python3 - "$P" <<'PY'
 import sys; from PIL import Image, ImageDraw
 i = Image.open(sys.argv[1] + '/icone-512.png').convert('RGBA'); i.resize((144, 144), Image.LANCZOS).save('res/mipmap-xxhdpi/icone.png')
-f = Image.new('RGBA', (324, 324)); f.paste(i.resize((196, 196), Image.LANCZOS), (64, 64)); f.save('res/mipmap-xxhdpi/icone_devant.png')
+f = Image.open('devant.png').convert('RGB').resize((324, 324), Image.LANCZOS); f.save('res/mipmap-xxhdpi/icone_devant.png')
 n = Image.new('RGBA', (288, 288)); d = ImageDraw.Draw(n); d.arc((36, 36, 252, 252), 45, 315, fill='white', width=54); d.ellipse((168, 108, 240, 180), fill='white'); n.resize((72, 72), Image.LANCZOS).save('res/drawable-xxhdpi/notif.png')
 PY
 $BT/aapt2 compile --dir res -o $T/res.zip; $BT/aapt2 link -o $T/base.apk -I $PF --manifest AndroidManifest.xml --java $T/gen $T/res.zip --auto-add-overlay

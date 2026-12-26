@@ -71,6 +71,7 @@ app.set("trust proxy", 1);
 app.use((req, res, next) => { res.setHeader("X-Content-Type-Options", "nosniff"); res.setHeader("Referrer-Policy", "same-origin"); next(); });
 app.use(soiree.middleware("/soiree"));
 app.use(cavale.middleware("/cavale"));
+app.get("/appli-cavale", (req, res) => res.redirect("/cavale/Cavale.apk")); // hors de /cavale : l'appli Android l'ouvre dans le navigateur, qui sait télécharger
 app.use("/api/ai", express.json({ limit: "8mb" }));                         // les photos envoyées au Prof IA
 app.use("/api/ai-worker/result", express.text({ type: "*/*", limit: "4mb" })); // réponse brute du modèle local
 app.use(express.json({ limit: "2mb" }));

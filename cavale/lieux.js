@@ -5,17 +5,21 @@ const NOMS = [
   ['amenity', 'fountain', 'la fontaine'], ['amenity', 'drinking_water', 'le point d’eau'], ['amenity', 'bench', 'un banc'], ['amenity', 'shelter', 'l’abri'],
   ['leisure', 'playground', 'l’aire de jeux'], ['leisure', 'fitness_station', 'les agrès de sport'], ['leisure', 'pitch', 'le terrain de sport'], ['leisure', 'park', 'le parc'], ['leisure', 'garden', 'le jardin'],
   ['leisure', 'picnic_table', 'la table de pique-nique'], ['tourism', 'artwork', 'l’œuvre d’art'], ['tourism', 'picnic_site', 'le coin pique-nique'], ['tourism', 'information', 'le panneau d’information'],
-  ['historic', null, 'le monument'], ['place', 'square', 'la place']
+  ['historic', null, 'le monument'], ['place', 'square', 'la place'],
+  ['amenity', 'library', 'la bibliothèque'], ['amenity', 'townhall', 'la mairie'], ['amenity', 'community_centre', 'la maison de quartier'], ['amenity', 'theatre', 'le théâtre'], ['amenity', 'cinema', 'le cinéma'],
+  ['amenity', 'post_box', 'la boîte aux lettres'], ['highway', 'bus_stop', 'l’arrêt de bus']
 ];
+const APPOINT = { bench: 2, post_box: 2, bus_stop: 3 }; // seulement s'il n'y a pas assez de vrais lieux
+const ASSEZ = 20;
 function decrire(t) {
-  for (const [k, v, nom] of NOMS) if (t[k] && (!v || t[k] === v)) return { nom: t.name && k !== 'amenity' ? t.name : nom, rang: k === 'amenity' && v === 'bench' ? 2 : 1 };
+  for (const [k, v, nom] of NOMS) if (t[k] && (!v || t[k] === v)) return { nom: v === 'bus_stop' ? (t.name ? `Arrêt ${t.name}` : nom) : t.name && !APPOINT[v] ? t.name : nom, rang: APPOINT[v] || 1 };
   return null;
 }
 const INTERDIT = t => /^(private|no|customers|permit)$/.test(t.access || '') || t.railway || t.abandoned || t.historic === 'ruins' || t.indoor === 'yes';
 
 async function autour(z) {
   const a = `(around:${Math.round(z.r * .9)},${z.la},${z.ln})`;
-  const q = `[out:json][timeout:20];(nwr${a}[leisure~"^(park|playground|garden|pitch|fitness_station|picnic_table)$"];nwr${a}[amenity~"^(fountain|drinking_water|shelter)$"];node${a}[amenity=bench];nwr${a}[tourism~"^(artwork|picnic_site|information)$"];nwr${a}[historic];nwr${a}[place=square];);out center tags 300;(way${a}[highway~"^(motorway|trunk)$"][tunnel!=yes];way${a}[railway=rail][tunnel!=yes];);out geom 400;`;
+  const q = `[out:json][timeout:20];(nwr${a}[leisure~"^(park|playground|garden|pitch|fitness_station|picnic_table)$"];nwr${a}[amenity~"^(fountain|drinking_water|shelter|library|townhall|community_centre|theatre|cinema)$"];node${a}[amenity~"^(bench|post_box)$"];node${a}[highway=bus_stop];nwr${a}[tourism~"^(artwork|picnic_site|information)$"];nwr${a}[historic];nwr${a}[place=square];);out center tags 300;(way${a}[highway~"^(motorway|trunk)$"][tunnel!=yes];way${a}[railway=rail][tunnel!=yes];);out geom 400;`;
   let derniere;
   for (const url of SERVEURS) {
     try {
@@ -41,7 +45,8 @@ function trier(elements, z) {
     const d = decrire(t); if (!d || !sur({ la, ln })) continue;
     const nom = String(d.nom).replace(/[<>]/g, '').slice(0, 48); l.push({ la: +la.toFixed(6), ln: +ln.toFixed(6), nom: nom.charAt(0).toUpperCase() + nom.slice(1), rang: d.rang });
   }
-  const bons = l.filter(x => x.rang === 1), bancs = l.filter(x => x.rang === 2), r = [...bons, ...bancs.slice(0, Math.max(0, 14 - bons.length))].slice(0, 80).map(({ la, ln, nom }) => ({ la, ln, nom }));
+  /* deux arrêts ou deux bancs collés ne comptent que pour un, et on complète avec eux seulement si besoin */
+  const r = []; for (const x of l.sort((a, b) => a.rang - b.rang)) { if (x.rang > 1 && (r.length >= ASSEZ || r.some(y => { const p = plan(z, x), q = plan(z, y); return Math.hypot(p[0] - q[0], p[1] - q[1]) < 45; }))) continue; if (r.length < 80) r.push({ la: x.la, ln: x.ln, nom: x.nom }); }
   return { lieux: r, danger: seg.length > 0 };
 }
 module.exports = { autour, trier };

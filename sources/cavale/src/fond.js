@@ -27,10 +27,10 @@ function style(n) {
 const MERCI = '<a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a> © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>';
 let lib = null; const charger = () => lib || (lib = Promise.all([import('maplibre-gl'), import('@maplibre/maplibre-gl-leaflet')]).catch(e => { lib = null; throw e; }));
 export async function poserFond(carte, n) {
-  const el = carte.getContainer(); el.classList.toggle('sombre', n); carte.attributionControl.addAttribution(MERCI); let ok = false;
-  const secours = () => { if (ok || carte.secours || !el.isConnected || !carte._loaded) return; carte.secours = true; el.classList.add('raster'); carte.addLayer(L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, referrerPolicy: 'strict-origin-when-cross-origin' })); }; // téléphone sans WebGL, ou service en panne
+  const el = carte.getContainer(); el.classList.toggle('sombre', n); carte.attributionControl.addAttribution(MERCI); let ok = false; const vivante = () => carte._loaded && carte._mapPane && el.isConnected; // la carte a pu être fermée pendant le chargement
+  const secours = () => { if (ok || carte.secours || !vivante()) return; carte.secours = true; el.classList.add('raster'); carte.addLayer(L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, referrerPolicy: 'strict-origin-when-cross-origin' })); }; // téléphone sans WebGL, ou service en panne
   const t = setTimeout(secours, 9000);
-  try { await charger(); if (!carte._loaded || !el.isConnected) return clearTimeout(t); const g = L.maplibreGL({ style: style(n), interactive: false, attributionControl: false, pixelRatio: Math.min(2, devicePixelRatio || 1) }).addTo(carte), m = carte.gl = g.getMaplibreMap(); m.once('idle', () => { ok = true; clearTimeout(t); }); m.on('error', () => {}); }
+  try { await charger(); if (!vivante()) return clearTimeout(t); const g = L.maplibreGL({ style: style(n), interactive: false, attributionControl: false, pixelRatio: Math.min(2, devicePixelRatio || 1) }).addTo(carte), m = carte.gl = g.getMaplibreMap(); m.once('idle', () => { ok = true; clearTimeout(t); }); m.on('error', () => {}); }
   catch (e) { clearTimeout(t); secours(); }
 }
 export const prechauffer = () => charger().catch(() => {});

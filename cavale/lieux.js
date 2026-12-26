@@ -19,13 +19,13 @@ const INTERDIT = t => /^(private|no|customers|permit)$/.test(t.access || '') || 
 
 async function autour(z) {
   const a = `(around:${Math.round(z.r * .9)},${z.la},${z.ln})`;
-  const q = `[out:json][timeout:20];(nwr${a}[leisure~"^(park|playground|garden|pitch|fitness_station|picnic_table)$"];nwr${a}[amenity~"^(fountain|drinking_water|shelter|library|townhall|community_centre|theatre|cinema)$"];node${a}[amenity~"^(bench|post_box)$"];node${a}[highway=bus_stop];nwr${a}[tourism~"^(artwork|picnic_site|information)$"];nwr${a}[historic];nwr${a}[place=square];);out center tags 300;(way${a}[highway~"^(motorway|trunk)$"][tunnel!=yes];way${a}[railway=rail][tunnel!=yes];);out geom 400;`;
+  const q = `[out:json][timeout:20];(nwr${a}[leisure~"^(park|playground|garden|pitch|fitness_station|picnic_table)$"];nwr${a}[amenity~"^(fountain|drinking_water|shelter|library|townhall|community_centre|theatre|cinema)$"];node${a}[amenity~"^(bench|post_box)$"];node${a}[highway=bus_stop];nwr${a}[tourism~"^(artwork|picnic_site|information)$"];nwr${a}[historic];nwr${a}[place=square];);out center 300;(way${a}[highway~"^(motorway|trunk)$"][tunnel!=yes];way${a}[railway=rail][tunnel!=yes];);out geom 400;`;
   let derniere;
   for (const url of SERVEURS) {
     try {
-      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'Cavale/1.0 (jeu entre amis)' }, body: 'data=' + encodeURIComponent(q), signal: AbortSignal.timeout(22000) });
+      const r = await fetch(url, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'Cavale/1.0 (jeu entre amis)' }, body: 'data=' + encodeURIComponent(q), signal: AbortSignal.timeout(12000) });
       if (!r.ok) throw new Error('HTTP ' + r.status);
-      return trier((await r.json()).elements || [], z);
+      const j = await r.json(); if (j.remark && !(j.elements || []).length) throw new Error(j.remark); return trier(j.elements || [], z);
     } catch (e) { derniere = e; }
   }
   throw derniere;
@@ -49,4 +49,5 @@ function trier(elements, z) {
   const r = []; for (const x of l.sort((a, b) => a.rang - b.rang)) { if (x.rang > 1 && (r.length >= ASSEZ || r.some(y => { const p = plan(z, x), q = plan(z, y); return Math.hypot(p[0] - q[0], p[1] - q[1]) < 45; }))) continue; if (r.length < 80) r.push({ la: x.la, ln: x.ln, nom: x.nom }); }
   return { lieux: r, danger: seg.length > 0 };
 }
-module.exports = { autour, trier };
+const distance = (z, a, b) => { const p = plan(z, a), q = plan(z, b); return Math.hypot(p[0] - q[0], p[1] - q[1]); };
+module.exports = { autour, trier, distance };

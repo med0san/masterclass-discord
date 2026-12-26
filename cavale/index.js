@@ -83,8 +83,13 @@ function chercherLieux(s) {
   if (!s.zone) return; const cle = [s.zone.la.toFixed(4), s.zone.ln.toFixed(4), s.zone.r].join();
   if (s.lieuxCle === cle) return;
   s.lieuxCle = cle; s.lieuxEtat = 'cherche'; s.lieux = []; s.danger = false;
-  lieux.autour(s.zone).then(({ lieux: l, danger }) => { if (s.lieuxCle !== cle) return; s.lieux = l; s.danger = danger; s.lieuxEtat = 'ok'; pousser(s); })
-    .catch(() => { if (s.lieuxCle !== cle) return; s.lieuxEtat = 'echec'; pousser(s); });
+  lieux.autour(s.zone).then(t => { if (s.lieuxCle === cle && s.phase === 'salon') { ajouterLieux(s, t); pousser(s); } })
+    .catch(e => { console.warn('cavale lieux :', e && e.message); if (s.lieuxCle !== cle || s.lieuxEtat !== 'cherche') return; s.lieuxEtat = 'echec'; pousser(s); });
+}
+/* deux sources se complètent : OpenStreetMap lu par le serveur, et le plan déjà chargé sur le téléphone de l'hôte (marche même si la première est en panne) */
+function ajouterLieux(s, t) {
+  const l = t.lieux.filter(x => dist(x, s.zone) < s.zone.r); for (const x of l) if (s.lieux.length < MAX_LIEUX && !s.lieux.some(y => dist(x, y) < 25)) s.lieux.push(x);
+  if (t.danger) s.danger = true; if (s.lieux.length || s.lieuxEtat === 'echec') s.lieuxEtat = 'ok';
 }
 const lieuxDans = (s, k) => s.lieux.filter(l => dist(l, s.zone) < s.zone.r * k);
 const LIEUX_MIN = 4;
@@ -462,9 +467,8 @@ function agir(s, p, m) {
     }
     case 'zone': { const q = point(m); if (!hote || s.phase !== 'salon' || !q) return; s.zone = { ...pt(q), r: Math.round(borne(m.r, 150, 2000, 500)) }; chercherLieux(s); return pousser(s); }
     case 'lieu': { const q = point(m); if (!hote || s.phase !== 'salon' || !s.zone || !q || dist(q, s.zone) > s.zone.r || s.lieux.length >= MAX_LIEUX) return; s.lieux.push({ ...pt(q), nom: String(m.nom || '').replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, 40) || `Point ${s.lieux.length + 1}`, main: true }); return pousser(s); }
-    case 'lieux': // le téléphone de l'hôte a trouvé les lieux à la place du serveur
-      if (!hote || s.phase !== 'salon' || !s.zone || s.lieuxEtat !== 'echec' || !Array.isArray(m.l)) return;
-      { const t = lieux.trier(m.l.slice(0, 700), s.zone); s.lieux = [...s.lieux, ...t.lieux.filter(l => dist(l, s.zone) < s.zone.r)].slice(0, MAX_LIEUX); s.danger = t.danger; s.lieuxEtat = 'ok'; return pousser(s); }
+    case 'lieux': // lus par le téléphone de l'hôte dans son plan
+      if (!hote || s.phase !== 'salon' || !s.zone || !Array.isArray(m.l)) return; ajouterLieux(s, lieux.trier(m.l.slice(0, 900), s.zone)); return pousser(s);
     case 'lancer': { if (!hote || s.phase !== 'salon') return; const err = lancer(s); if (err) info(p, err); return pousser(s); }
     case 'rejouer': if (!hote || s.phase !== 'fin') return; for (const q of tous(s)) { Object.assign(q, neuf()); } s.phase = 'salon'; s.fin = null; s.traces = null; s.vues = {}; if (s.zone && s.rayon0) s.zone.r = s.rayon0; return pousser(s);
     case 'arreter': if (hote && jeu) { terminer(s, true); pousser(s); } return;

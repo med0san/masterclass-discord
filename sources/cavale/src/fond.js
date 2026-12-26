@@ -30,7 +30,18 @@ export async function poserFond(carte, n) {
   const el = carte.getContainer(); el.classList.toggle('sombre', n); carte.attributionControl.addAttribution(MERCI); let ok = false;
   const secours = () => { if (ok || carte.secours || !el.isConnected || !carte._loaded) return; carte.secours = true; el.classList.add('raster'); carte.addLayer(L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, referrerPolicy: 'strict-origin-when-cross-origin' })); }; // téléphone sans WebGL, ou service en panne
   const t = setTimeout(secours, 9000);
-  try { await charger(); if (!carte._loaded || !el.isConnected) return clearTimeout(t); const g = L.maplibreGL({ style: style(n), interactive: false, attributionControl: false, pixelRatio: Math.min(2, devicePixelRatio || 1) }).addTo(carte), m = g.getMaplibreMap(); m.once('idle', () => { ok = true; clearTimeout(t); }); m.on('error', () => {}); }
+  try { await charger(); if (!carte._loaded || !el.isConnected) return clearTimeout(t); const g = L.maplibreGL({ style: style(n), interactive: false, attributionControl: false, pixelRatio: Math.min(2, devicePixelRatio || 1) }).addTo(carte), m = carte.gl = g.getMaplibreMap(); m.once('idle', () => { ok = true; clearTimeout(t); }); m.on('error', () => {}); }
   catch (e) { clearTimeout(t); secours(); }
 }
 export const prechauffer = () => charger().catch(() => {});
+
+/* Lieux publics et voies dangereuses lus dans le plan affiché, au format d'OpenStreetMap attendu par cavale/lieux.js */
+export async function lieuxDuPlan(carte, z) {
+  const m = carte.gl; if (!m) return []; if (!m.areTilesLoaded()) await new Promise(r => { m.once('idle', r); setTimeout(r, 6000); });
+  const l = [], vus = new Set(), kx = 111320 * Math.cos(z.la * Math.PI / 180), dedans = ([x, y]) => Math.hypot((x - z.ln) * kx, (y - z.la) * 111320) < z.r;
+  const CLE = { park: 'leisure', playground: 'leisure', garden: 'leisure', pitch: 'leisure', fitness_station: 'leisure', bus_stop: 'highway', square: 'place', artwork: 'tourism', picnic_site: 'tourism', information: 'tourism', monument: 'historic', memorial: 'historic', castle: 'historic', ruins: 'historic', fountain: 'amenity', drinking_water: 'amenity', shelter: 'amenity', library: 'amenity', townhall: 'amenity', community_centre: 'amenity', theatre: 'amenity', cinema: 'amenity', bench: 'amenity', post_box: 'amenity' };
+  for (const f of m.querySourceFeatures('v', { sourceLayer: 'poi' })) { const p = f.properties, k = CLE[p.subclass], g = f.geometry; if (!k || g.type !== 'Point' || !dedans(g.coordinates)) continue; const id = g.coordinates.map(v => v.toFixed(5)).join(); if (vus.has(id)) continue; vus.add(id); l.push({ lat: g.coordinates[1], lon: g.coordinates[0], tags: { [k]: p.subclass, ...(p.name ? { name: p['name:fr'] || p.name } : {}) } }); }
+  for (const f of m.querySourceFeatures('v', { sourceLayer: 'transportation', filter: ['all', ['in', ['get', 'class'], ['literal', ['motorway', 'trunk', 'rail']]], ['!=', ['get', 'brunnel'], 'tunnel']] })) for (const c of f.geometry.type === 'LineString' ? [f.geometry.coordinates] : f.geometry.type === 'MultiLineString' ? f.geometry.coordinates : []) if (l.length < 800) l.push({ geometry: c.map(([x, y]) => ({ lat: +y.toFixed(5), lon: +x.toFixed(5) })) });
+  while (l.length && JSON.stringify(l).length > 150000) l.length = Math.floor(l.length * .8);
+  return l;
+}

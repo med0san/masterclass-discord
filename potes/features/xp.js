@@ -72,7 +72,7 @@ async function voiceTick(client) {
     for (const ch of guild.channels.cache.values()) {
       if (!ch.isVoiceBased() || ch.id === afkId) continue;
       const humans = ch.members.filter((m) => !m.user.bot);
-      const present = humans.filter((m) => !afk.isAfk(m, now));
+      const present = humans.filter((m) => !afk.isAfk(m, now) && !require('./alts').mainOf(guild.id, m.id)); // ni AFK ni double compte
       if (!present.size) continue;
 
       // Temps passé ensemble en vocal (pour /potes), seulement entre gens présents (rien si seul)

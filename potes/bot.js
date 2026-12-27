@@ -27,7 +27,7 @@ if (!global.__potesSafety) {
 
 const commands = new Map();
 const buttons = {};
-for (const file of ['voc', 'setup', 'config', 'levels', 'economy', 'extras', 'fortune', 'alliance', 'gacha', 'collectif', 'banque', 'fun', 'gaming', 'utility', 'secret', 'taux', 'gacha2', 'progress', 'aide', 'cambriolage']) {
+for (const file of ['voc', 'setup', 'config', 'levels', 'economy', 'extras', 'fortune', 'alliance', 'gacha', 'collectif', 'banque', 'fun', 'gaming', 'utility', 'secret', 'taux', 'gacha2', 'progress', 'aide', 'cambriolage', 'doublecompte']) {
   const mod = require(`./commands/${file}`);
   for (const c of mod) commands.set(c.data.name, c);
   Object.assign(buttons, mod.buttons || {});
@@ -35,6 +35,7 @@ for (const file of ['voc', 'setup', 'config', 'levels', 'economy', 'extras', 'fo
 buttons.afk = (i, args) => afk.handle(i, args);
 const panels = require('./features/panels');
 const despam = require('./features/despam');
+const alts = require('./features/alts');
 const progress = require('./features/progress');
 const hooks = require('./hooks');
 buttons.panel = panels.makeButtons(commands).panel;
@@ -133,6 +134,7 @@ function makeClient(privileged) {
     despam.runOnce(c).catch((e) => console.error('[potes] nettoyage spam', e));
     require('./features/heistfix').runOnce(c).catch((e) => console.error('[potes] correction braquages', e));
     require('./features/bdayfix').runOnce(c).catch((e) => console.error('[potes] correction anniversaires', e));
+    require('./features/refundfix').runOnce(c).catch((e) => console.error('[potes] remboursement', e));
     timers.start(c);
   });
 
@@ -169,10 +171,13 @@ function makeClient(privileged) {
         if (home && interaction.channelId !== home.id) {
           return interaction.reply({ embeds: [err(`Cette commande se fait dans ${home} 😉`)], flags: MessageFlags.Ephemeral });
         }
+        // 👥 Doubles comptes et comptes tout neufs
+        if (await alts.gate(interaction, interaction.commandName, interaction.options.getSubcommand(false))) return;
         const cmd = commands.get(interaction.commandName);
         if (cmd) await cmd.execute(interaction);
       } else if (interaction.isButton() || interaction.isAnySelectMenu() || interaction.isModalSubmit()) {
         const [prefix, ...args] = interaction.customId.split(':');
+        if (alts.mainOf(interaction.guild.id, interaction.user.id) && (await alts.gate(interaction, null))) return;
         if (buttons[prefix]) await buttons[prefix](interaction, args);
       }
     } catch (e) {
@@ -194,6 +199,7 @@ function makeClient(privileged) {
       if (await counting.onMessage(message)) return;
       // 🧹 Spam (messages à moins de 5 s d'intervalle, répétés ou d'1-2 caractères) : ne compte ni en messages ni en XP
       if (despam.isSpam(message)) return;
+      if (alts.mainOf(message.guild.id, message.author.id)) return; // double compte : pas d'XP
       await xp.onMessage(message);
       hooks.emit('message', message.guild.id, message.author.id);
     } catch (e) { console.error('[potes] message', e); }

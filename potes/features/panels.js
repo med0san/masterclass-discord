@@ -313,6 +313,7 @@ async function run(i, commands, item, vals) {
   const [, , , name, sub, , preset] = item;
   const cmd = commands.get(name);
   if (!cmd) return i.reply({ embeds: [err('Commande introuvable.')], flags: MessageFlags.Ephemeral });
+  if (await require('./alts').gate(i, name, sub || null)) return;
   await cmd.execute(asCommand(i, name, sub || null, { ...(preset || {}), ...vals }));
 }
 // Remet le menu à zéro (sinon Discord garde l'option choisie affichée)

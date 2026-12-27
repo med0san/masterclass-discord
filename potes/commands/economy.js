@@ -25,9 +25,9 @@ const JOBS = [
 
 const miseOpt = (o) => o.setName('mise').setDescription(`Combien de ${cfg.CURRENCY_NAME} tu mises`).setRequired(true).setMinValue(10);
 
-// ⏱️ Machine, pile ou face, blackjack : une partie toutes les 5 s (30 s pendant l'heure folle),
+// ⏱️ Machine, pile ou face, blackjack (délai commun aux trois) : une partie toutes les 5 s (2 min pendant l'heure folle),
 // et pendant l'heure folle, mise limitée à 10 000 (sinon on double ou triple tout son argent en 2 minutes)
-const CASINO = { CD_MS: 5000, CRAZY_CD_MS: 30_000, CRAZY_MAX_BET: 10_000 };
+const CASINO = { CD_MS: 5000, CRAZY_CD_MS: 120_000, CRAZY_MAX_BET: 10_000 };
 const lastPlay = new Map();
 function casinoBet(interaction, bet, game) {
   const gid = interaction.guild.id;
@@ -36,10 +36,10 @@ function casinoBet(interaction, bet, game) {
     interaction.reply({ embeds: [err(`⚡ Pendant l'heure folle, la mise est limitée à ${money(CASINO.CRAZY_MAX_BET)} par partie.`)], flags: MessageFlags.Ephemeral });
     return null;
   }
-  const k = `${gid}:${interaction.user.id}:${game}`;
+  const k = `${gid}:${interaction.user.id}`; // même délai pour les trois jeux
   const wait = (isCrazy ? CASINO.CRAZY_CD_MS : CASINO.CD_MS) - (Date.now() - (lastPlay.get(k) || 0));
   if (wait > 0) {
-    interaction.reply({ embeds: [err(`⏱️ Doucement ! Prochaine partie dans **${Math.ceil(wait / 1000)} s**${isCrazy ? ' (30 s entre deux parties pendant l\'heure folle)' : ''}.`)], flags: MessageFlags.Ephemeral });
+    interaction.reply({ embeds: [err(`⏱️ Doucement ! Prochaine partie dans **${wait >= 60_000 ? `${Math.floor(wait / 60_000)} min ${Math.ceil((wait % 60_000) / 1000)} s` : `${Math.ceil(wait / 1000)} s`}**${isCrazy ? ' (2 min entre deux parties de casino pendant l\'heure folle)' : ''}.`)], flags: MessageFlags.Ephemeral });
     return null;
   }
   const u = checkBet(interaction, bet);

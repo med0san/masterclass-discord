@@ -352,6 +352,11 @@ function start(client) {
         db.save();
         startBoss(guild).catch((e) => console.warn('[potes] boss :', e.message));
       }
+      if (!g.config.drop200kV5) { // 💰 méga drop de 200 000 demandé le 27/12 à 17h50 (une seule fois)
+        g.config.drop200kV5 = true;
+        db.save();
+        startDrop(guild, 200_000).catch((e) => console.warn('[potes] méga drop :', e.message));
+      }
       if (!g.config.drop100kV4) { // 💰 méga drop de 100 000 demandé le 23/12 à 2h16 (une seule fois)
         g.config.drop100kV4 = true;
         db.save();

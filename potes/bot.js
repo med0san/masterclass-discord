@@ -27,7 +27,7 @@ if (!global.__potesSafety) {
 
 const commands = new Map();
 const buttons = {};
-for (const file of ['voc', 'setup', 'config', 'levels', 'economy', 'extras', 'fortune', 'alliance', 'gacha', 'collectif', 'banque', 'fun', 'gaming', 'utility', 'secret', 'taux', 'gacha2', 'progress', 'aide']) {
+for (const file of ['voc', 'setup', 'config', 'levels', 'economy', 'extras', 'fortune', 'alliance', 'gacha', 'collectif', 'banque', 'fun', 'gaming', 'utility', 'secret', 'taux', 'gacha2', 'progress', 'aide', 'cambriolage']) {
   const mod = require(`./commands/${file}`);
   for (const c of mod) commands.set(c.data.name, c);
   Object.assign(buttons, mod.buttons || {});
@@ -46,7 +46,7 @@ for (const [key, names] of Object.entries({
   bank: ['banque', 'alliance', 'investir', 'assurance', 'preter', 'dette'],
   lottery: ['loterie'],
   market: ['bourse'],
-  heists: ['braquage', 'volbande', 'pari', 'vol', 'duel', 'prime'],
+  heists: ['braquage', 'volbande', 'pari', 'vol', 'duel', 'prime', 'cambrioler'],
   gacha: ['roll', 'collection', 'vendreperso', 'echangeperso', 'donnerperso', 'index', 'combat', 'series', 'enchere'],
   ranks: ['rang', 'classement', 'potes', 'duos', 'wrapped', 'succes'],
   fun: ['8ball', 'de', 'choix', 'tupreferes', 'pfc', 'note', 'ship', 'blague', 'sondage'],

@@ -28,7 +28,7 @@ function log(u, line) {
 
 module.exports = [
   {
-    data: new SlashCommandBuilder().setName('banque').setDescription('🏦 Ta banque perso : à l\'abri des vols, +1 % par jour')
+    data: new SlashCommandBuilder().setName('banque').setDescription('🏦 Ta banque perso : à l\'abri des vols jusqu\'à 100 000, +1 % par jour')
       .addSubcommand((s) => s.setName('voir').setDescription('Ton compte'))
       .addSubcommand((s) => s.setName('deposer').setDescription('Mettre des pièces à l\'abri')
         .addIntegerOption((o) => o.setName('montant').setDescription('Combien (0 = tout)').setRequired(true).setMinValue(0)))

@@ -215,6 +215,7 @@ module.exports = [
       if (t.bot || t.id === interaction.user.id) return interaction.reply({ embeds: [err('Choisis une vraie cible.')], flags: MessageFlags.Ephemeral });
       const u = db.user(interaction.guild.id, interaction.user.id);
       const v = db.user(interaction.guild.id, t.id);
+      if ((u.jailUntil || 0) > Date.now()) return interaction.reply({ embeds: [err(`🚔 Tu es en prison encore <t:${Math.floor(u.jailUntil / 1000)}:R> (cambriolage raté).`)], flags: MessageFlags.Ephemeral });
       const left = cooldownLeft(u.lastSteal || 0, 30 * 60_000); // la police surveille 30 min
       if (left) return interaction.reply({ embeds: [err(`La police te surveille encore, attends **${left}** 🚓`)], flags: MessageFlags.Ephemeral });
       if (v.coins < 100) return interaction.reply({ embeds: [err(`${t} est trop pauvre, aie pitié 😢`)], flags: MessageFlags.Ephemeral });

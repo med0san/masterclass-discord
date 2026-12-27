@@ -58,7 +58,7 @@ function vols() {
     `**🏦 Braquage** — si ça passe, mise ×${H.MULT}\n${heist.join('\n')}\n\n` +
     `**🥷 Vol en bande** — part des pièces de la cible\n${gang.join('\n')}\nRaté : amende de ${pct(B.FINE)} (max ${money(B.FINE_MAX)}) chacun\n\n` +
     `**🚓 /vol** — **40 %** de réussite, vole 10 à 25 % des pièces sur soi • raté : amende 50 à 150\n\n` +
-    `🏛️ L'argent en banque ne peut jamais être volé.`,
+    `**🏚️ /cambrioler** — 45 % de base • entrée fenêtre +10 % (butin ×0,7) ou égouts −10 % (butin ×1,4) • bon outil +15 %, mauvais −15 % • petit sac +10 %, gros sac −15 % • cible en vocal −10 % • entre 10 et 80 %\nButin : 5, 10 ou 20 % de ce qui dépasse 100 000 en banque (50 000 max) • raté : 3 000 d'amende + 2 h de prison\n\n🏛️ En dessous de 100 000, l'argent en banque ne peut jamais être volé.`,
     cfg.COLOR_GOLD
   ).setTitle('📊 Taux — Braquages & vols');
 }

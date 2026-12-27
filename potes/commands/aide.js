@@ -36,14 +36,14 @@ const PAGES = {
   eco: ['💰 Économie et banque', () =>
     '**Gagner tous les jours** (salon 💰 economie)\n`/daily` 200 à 500 selon ta série • `/travail` toutes les heures • `/quetes` 3 quêtes par jour (500 + 1 000 de bonus) • `/solde` • `/donner`\n\n' +
     '**Dépenser** : `/boutique` (rôle perso, boost XP ×2) • 👑 `/titre` titres de prestige • 🏺 `/cagnotte` (à 100 000 : double XP pour tous pendant 48 h)\n\n' +
-    '**Protéger et faire grossir** (salon 🏛️ banque)\n`/banque` +1 % par jour, à l\'abri des vols, virements • `/investir` placements (en moyenne ×2 après 30 jours) • `/alliance` banque à deux… et trahison 🗡️ • 🛡️ `/assurance` • 💸 `/preter` et `/dette`\n\n' +
+    '**Protéger et faire grossir** (salon 🏛️ banque)\n`/banque` +1 % par jour, à l\'abri des vols jusqu\'à 100 000 (au-delà : `/cambrioler`), virements • `/investir` placements (en moyenne ×2 après 30 jours) • `/alliance` banque à deux… et trahison 🗡️ • 🛡️ `/assurance` • 💸 `/preter` et `/dette`\n\n' +
     '**Bourse** (salon 📈 bourse) : `/bourse` achète les actions de tes potes, elles montent quand ils sont actifs'],
   casino: ['🎰 Casino et loterie', () =>
     '**Casino** (salon 🎰 casino)\n🧰 `/coffre` 500, 1 chance sur 100 de ×50 • 🎟️ `/gratter` jusqu\'à 20 000 • 🎡 `/roue` **gratuite** chaque jour • 🚀 `/fusee` encaisse avant l\'explosion • 🎰 `/machine` • 🃏 `/blackjack` • 🪙 `/pileouface`\n\n' +
     '⚡ **Heure folle** : une fois par jour, 1 h où tous les gains du casino sont **doublés**. C\'est LE moment pour jouer.\n\n' +
     '**Loterie** (salon 🎟️ loterie) : `/loterie` 100 le ticket, 50 max • tirage **le lundi à 17h** • dès 3 joueurs, le serveur double les mises et ajoute 5 000'],
   crime: ['🏦 Braquages et vols', () =>
-    '(salon 🏦 braquages)\n🏦 `/braquage` en équipe de 2 à 5 : réussi = mise ×2 pour tous (moins si tu enchaînes dans l\'heure) • à 5 : 50 % de réussite (55 % avec deux alliés)\n🥷 `/volbande` vol en bande organisée • 🚓 `/vol` en solo (40 %)\n⚔️ `/duel` • 🤝 `/pari` • 🎯 `/prime` sur la tête d\'un pote\n\n🛡️ Pour te protéger : `/banque`, `/assurance`, et le bouton **Se défendre** quand une bande t\'attaque'],
+    '(salon 🏦 braquages)\n🏦 `/braquage` en équipe de 2 à 5 : réussi = mise ×2 pour tous (moins si tu enchaînes dans l\'heure) • à 5 : 50 % de réussite (55 % avec deux alliés)\n🥷 `/volbande` vol en bande organisée • 🚓 `/vol` en solo (40 %)\n🏚️ `/cambrioler` casse en solo dans la **banque** d\'un pote (seulement ce qui dépasse 100 000) : 3 choix stratégiques\n⚔️ `/duel` • 🤝 `/pari` • 🎯 `/prime` sur la tête d\'un pote\n\n🛡️ Pour te protéger : `/banque`, `/assurance`, et le bouton **Se défendre** quand une bande t\'attaque'],
   anime: ['🎴 Roll anime', () =>
     '(salon 🎴 roll-anime)\n🎲 `/roll` 6 gratuits par heure • 💖 claim en 2 min (1 claim toutes les 2 h)\n📖 `/index` tous les persos • 🎴 `/collection` • 📚 `/series` complète un anime = bonus chaque jour\n⚔️ `/combat` tes 3 meilleurs persos contre les siens • 🔨 `/enchere` • 💰 `/vendreperso` • 🔄 `/echangeperso` • 🎁 `/donnerperso`'],
   levels: ['🆙 Niveaux, classements et succès', () =>

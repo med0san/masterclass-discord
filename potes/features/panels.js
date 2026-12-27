@@ -46,7 +46,7 @@ const PANELS = {
     ['🏺', 'Voir la cagnotte', 'Où on en est', 'cagnotte', 'voir'],
   ]],
   bank: ['🏛️ Banque, alliance et placements', [
-    ['🏦', 'Ma banque', 'À l\'abri des vols, +1 % par jour', 'banque', 'voir'],
+    ['🏦', 'Ma banque', 'À l\'abri des vols jusqu\'à 100 000, +1 % par jour', 'banque', 'voir'],
     ['📥', 'Déposer en banque', '0 = tout', 'banque', 'deposer', [montant(0, '0 = tout')]],
     ['📤', 'Retirer de la banque', '0 = tout', 'banque', 'retirer', [montant(0, '0 = tout')]],
     ['💸', 'Faire un virement', 'De ta banque à celle d\'un pote', 'banque', 'virement', [u('membre', 'Pote'), montant(), t('motif', 'Motif (facultatif)', { req: false, max: 100 })]],
@@ -80,6 +80,7 @@ const PANELS = {
     ['🏦', 'Lancer un braquage', '2 à 5 joueurs, 29 à 55 % de réussite, ×2', 'braquage', null, [mise(50)]],
     ['🥷', 'Vol en bande', 'Plus vous êtes, plus ça passe', 'volbande', null, [u('cible', 'Cible')]],
     ['🚓', 'Voler un pote', '40 % de réussite', 'vol', null, [u('cible', 'Cible')]],
+    ['🏚️', 'Cambrioler une banque', 'En solo, ce qui dépasse 100 000', 'cambrioler', null, [u('cible', 'Cible')]],
     ['⚔️', 'Duel', 'Le gagnant rafle la mise', 'duel', null, [u('adversaire', 'Adversaire'), mise()]],
     ['🤝', 'Pari', 'Sur n\'importe quoi', 'pari', null, [u('contre', 'Contre'), mise(), t('sujet', 'Sur quoi ?', { ph: 'Ex : je gagne la prochaine game', max: 200 })]],
     ['🎯', 'Mettre une prime', 'Celui qui le vole la récupère', 'prime', 'mettre', [u('cible', 'Cible'), montant(100)]],

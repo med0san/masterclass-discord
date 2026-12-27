@@ -25,6 +25,28 @@ const JOBS = [
 
 const miseOpt = (o) => o.setName('mise').setDescription(`Combien de ${cfg.CURRENCY_NAME} tu mises`).setRequired(true).setMinValue(10);
 
+// ⏱️ Machine, pile ou face, blackjack : une partie toutes les 5 s (30 s pendant l'heure folle),
+// et pendant l'heure folle, mise limitée à 10 000 (sinon on double ou triple tout son argent en 2 minutes)
+const CASINO = { CD_MS: 5000, CRAZY_CD_MS: 30_000, CRAZY_MAX_BET: 10_000 };
+const lastPlay = new Map();
+function casinoBet(interaction, bet, game) {
+  const gid = interaction.guild.id;
+  const isCrazy = crazy(gid) > 1;
+  if (isCrazy && bet > CASINO.CRAZY_MAX_BET) {
+    interaction.reply({ embeds: [err(`⚡ Pendant l'heure folle, la mise est limitée à ${money(CASINO.CRAZY_MAX_BET)} par partie.`)], flags: MessageFlags.Ephemeral });
+    return null;
+  }
+  const k = `${gid}:${interaction.user.id}:${game}`;
+  const wait = (isCrazy ? CASINO.CRAZY_CD_MS : CASINO.CD_MS) - (Date.now() - (lastPlay.get(k) || 0));
+  if (wait > 0) {
+    interaction.reply({ embeds: [err(`⏱️ Doucement ! Prochaine partie dans **${Math.ceil(wait / 1000)} s**${isCrazy ? ' (30 s entre deux parties pendant l\'heure folle)' : ''}.`)], flags: MessageFlags.Ephemeral });
+    return null;
+  }
+  const u = checkBet(interaction, bet);
+  if (u) lastPlay.set(k, Date.now());
+  return u;
+}
+
 function checkBet(interaction, bet) {
   const u = db.user(interaction.guild.id, interaction.user.id);
   if (u.coins < bet) {
@@ -119,7 +141,7 @@ module.exports = [
     data: new SlashCommandBuilder().setName('machine').setDescription('🎰 Machine à sous').addIntegerOption(miseOpt),
     async execute(interaction) {
       const bet = interaction.options.getInteger('mise');
-      const u = checkBet(interaction, bet); if (!u) return;
+      const u = casinoBet(interaction, bet, 'machine'); if (!u) return;
       const sym = ['🍒', '🍋', '🍇', '🔔', '⭐', '💎', '7️⃣'];
       const weights = [30, 25, 20, 12, 8, 4, 1];
       const roll = () => { let r = Math.random() * 100; for (let i = 0; i < sym.length; i++) { if ((r -= weights[i]) < 0) return sym[i]; } return sym[0]; };
@@ -142,7 +164,7 @@ module.exports = [
       .addIntegerOption(miseOpt),
     async execute(interaction) {
       const bet = interaction.options.getInteger('mise');
-      const u = checkBet(interaction, bet); if (!u) return;
+      const u = casinoBet(interaction, bet, 'pileouface'); if (!u) return;
       const res = Math.random() < 0.5 ? 'pile' : 'face';
       const won = res === interaction.options.getString('choix');
       const g = won ? bet * crazy(interaction.guild.id) : 0;
@@ -156,7 +178,7 @@ module.exports = [
     async execute(interaction) {
       const bet = interaction.options.getInteger('mise');
       if (games.has(interaction.user.id)) return interaction.reply({ embeds: [err('Tu as déjà une partie en cours.')], flags: MessageFlags.Ephemeral });
-      const u = checkBet(interaction, bet); if (!u) return;
+      const u = casinoBet(interaction, bet, 'blackjack'); if (!u) return;
       u.coins -= bet; db.save();
       const deck = newDeck();
       const gm = { bet, deck, player: [deck.pop(), deck.pop()], dealer: [deck.pop(), deck.pop()], guildId: interaction.guild.id, userId: interaction.user.id };

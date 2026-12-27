@@ -6,8 +6,8 @@ const { money, rand, pick, embed, ok, err, cooldownLeft } = require('../utils');
 const hooks = require('../hooks');
 const DAY = 86_400_000;
 // ⚡ Heure folle (événement) : gains du casino doublés
-const crazy = (gid) => (require('../features/events').crazyOn(gid) ? 2 : 1);
-const crazyTag = (gid) => (crazy(gid) > 1 ? '\n⚡ **HEURE FOLLE : gain doublé !**' : '');
+const crazy = (gid) => require('../features/events').crazyMult(gid);
+const crazyTag = (gid) => (crazy(gid) > 1 ? `\n⚡ **HEURE FOLLE : gain ×${crazy(gid)} !**` : '');
 // 🛡️ Assurance anti-vol : la victime assurée récupère la moitié de ce qu'on lui vole
 const insured = (u) => (u.insuredUntil || 0) > Date.now();
 const JOBS = [

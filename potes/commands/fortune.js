@@ -25,8 +25,8 @@ function payFromBank(gid, uid, need) {
 const refuse = (i, why) => { console.log(`[potes] braquage : ${i.user.username} refusé (${why.replace(/\*\*/g, '')})`); return i.reply({ content: why, flags: MessageFlags.Ephemeral }); };
 const weighted = (table) => { let r = Math.random() * table.reduce((s, t) => s + t[0], 0); for (const t of table) { r -= t[0]; if (r < 0) return t; } return table[table.length - 1]; };
 // ⚡ Heure folle : tous les gains du casino sont doublés
-const crazy = (gid) => (events.crazyOn(gid) ? 2 : 1);
-const crazyTag = (gid) => (events.crazyOn(gid) ? '\n⚡ **HEURE FOLLE : gain doublé !**' : '');
+const crazy = (gid) => events.crazyMult(gid);
+const crazyTag = (gid) => (events.crazyOn(gid) ? `\n⚡ **HEURE FOLLE : gain ×${events.crazyMult(gid)} !**` : '');
 const parisDay = () => new Intl.DateTimeFormat('fr-CA', { timeZone: 'Europe/Paris' }).format(new Date());
 
 // ---------- 🧰 Coffre mystère ----------

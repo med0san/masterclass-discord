@@ -80,11 +80,15 @@ async function startGuess(guild, prize = pick([1000, 1500, 2000, 3000])) {
 
 // ---------- ⚡ Heure folle ----------
 const crazyOn = (gid) => (L(gid).crazyUntil || 0) > Date.now();
-async function startCrazy(guild, minutes = CRAZY_MINUTES) {
+// Multiplicateur des gains du casino pendant l'heure folle (×2 d'habitude, ×3 pour les événements spéciaux)
+const crazyMult = (gid) => (crazyOn(gid) ? L(gid).crazyMult || 2 : 1);
+async function startCrazy(guild, minutes = CRAZY_MINUTES, mult = 2) {
   L(guild.id).crazyUntil = Date.now() + minutes * 60_000;
+  L(guild.id).crazyMult = mult;
   db.save();
   const ch = channelByKey(guild, 'casino') || eventChannel(guild);
-  await ch?.send({ content: '@here', allowedMentions: { parse: ['everyone'] }, embeds: [embed(`Pendant **${minutes} min**, **tous les gains du casino sont doublés** : coffre, grattage, roue, machine, blackjack, pile ou face !\nFin <t:${Math.floor(L(guild.id).crazyUntil / 1000)}:R>. Foncez 🏃`, cfg.COLOR_GOLD).setTitle('⚡ HEURE FOLLE ⚡')] }).catch(() => {});
+  const word = mult === 2 ? 'doublés' : mult === 3 ? 'TRIPLÉS' : `multipliés par ${mult}`;
+  await ch?.send({ content: '@here', allowedMentions: { parse: ['everyone'] }, embeds: [embed(`Pendant **${minutes} min**, **tous les gains du casino sont ${word}** : coffre, grattage, roue, machine, blackjack, pile ou face !\nFin <t:${Math.floor(L(guild.id).crazyUntil / 1000)}:R>. Foncez 🏃`, cfg.COLOR_GOLD).setTitle(mult === 2 ? '⚡ HEURE FOLLE ⚡' : `⚡ CASINO ×${mult} ⚡`)] }).catch(() => {});
   return true;
 }
 
@@ -352,6 +356,12 @@ function start(client) {
         db.save();
         startBoss(guild).catch((e) => console.warn('[potes] boss :', e.message));
       }
+      if (!g.config.rainCasinoV6) { // 🌧️ grosse pluie en vocal + casino ×3 pendant 10 min, demandés le 27/12 à 17h55 (une seule fois)
+        g.config.rainCasinoV6 = true;
+        db.save();
+        startRain(guild, 25_000).catch((e) => console.warn('[potes] pluie :', e.message));
+        startCrazy(guild, 10, 3).catch((e) => console.warn('[potes] casino ×3 :', e.message));
+      }
       if (!g.config.drop200kV5) { // 💰 méga drop de 200 000 demandé le 27/12 à 17h50 (une seule fois)
         g.config.drop200kV5 = true;
         db.save();
@@ -402,4 +412,4 @@ async function bigEvent(guild) {
   setTimeout(() => startBoss(guild, 50_000).catch(() => {}), 4 * 60_000);
 }
 
-module.exports = { start, bigEvent, tick, onMessage, attack, startDrop, startRain, startBoss, startQuestion, startGuess, startCrazy, crazyOn, buttons, _live: live, norm };
+module.exports = { start, bigEvent, tick, onMessage, attack, startDrop, startRain, startBoss, startQuestion, startGuess, startCrazy, crazyOn, crazyMult, buttons, _live: live, norm };

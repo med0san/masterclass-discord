@@ -29,6 +29,7 @@ async function addXp(member, amount, fallbackChannel) {
   u.level = after;
   db.save();
   if (after <= before) return;
+  require('../hooks').emit('levelUp', member.guild.id, member.id, after);
 
   // Récompense en pièces à chaque niveau
   const reward = after * 50;

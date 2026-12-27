@@ -1,5 +1,6 @@
 /* Le site du serveur Discord « Passione » : l'album de la bande.
-   Il lit les données du bot des potes (potes/), qui tourne dans le même programme. Il ne modifie jamais rien.
+   Il lit les données du bot des potes (potes/), qui tourne dans le même programme.
+   Pour jouer (roue, coffre, roll…), il lance les vraies commandes du bot : voir jouer.js.
 
    Adresses : https://passione.cv (dès que le domaine est branché) et <site Masterclass>/passione en attendant.
    Qui voit quoi :
@@ -19,7 +20,7 @@ const SHARED = /^\/(soiree|cavale|appli-cavale)(\/|$)/; // les jeux des potes, s
 const COOKIE = 'pas_sid', NONCE = 'pas_n';
 const SESSION_DAYS = 60, TICKET_MS = 10 * 60_000, DAY = 86_400_000;
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.woff2': 'font/woff2', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.webmanifest': 'application/manifest+json' };
-const CSP = "default-src 'self'; img-src 'self' data: https://cdn.discordapp.com https://media.discordapp.net https://s4.anilist.co https://cdn.myanimelist.net; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
+const CSP = "default-src 'self'; img-src 'self' data: blob: https://cdn.discordapp.com https://media.discordapp.net https://s4.anilist.co https://cdn.myanimelist.net; media-src https://cdn.discordapp.com https://media.discordapp.net; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'";
 
 let conf = null; // { getClient, publicUrl, clientId, clientSecret, botToken }
 let domainOn = false; // passione.cv répond bien avec ce site
@@ -85,6 +86,11 @@ const afk = require('../potes/features/afk');
 const alts = require('../potes/features/alts');
 const { pot, POT, doubleXpUntil } = require('../potes/features/collectif');
 const gacha = require('../potes/commands/gacha');
+const collectif = require('../potes/features/collectif');
+const ally = require('../potes/features/alliance');
+const journal = require('../potes/features/journal');
+const { stockPrice, WHEEL, SYMBOLS, CHEST } = require('../potes/commands/fortune')._rates;
+const { play } = require('./jouer');
 
 function home() {
   const c = conf.getClient();
@@ -126,10 +132,12 @@ async function publicInfo() {
   const guild = home();
   if (!guild) return { pret: false };
   await loadMembers(guild);
-  return { pret: true, membres: peopleCount(guild), enLigne: await online(guild), vocal: inVoice(guild), ...liveInfo(guild) };
+  const g = db.guild(guild.id), sum = (f) => Object.values(g.users).reduce((s, u) => s + (u[f] || 0), 0);
+  return { pret: true, membres: peopleCount(guild), enLigne: await online(guild), vocal: inVoice(guild), ...liveInfo(guild),
+    total: { heures: Math.floor(sum('voiceMinutes') / 60), messages: sum('messages'), persos: Object.keys(gacha._api.gstore(guild.id).owners).length, succes: Object.values(g.users).reduce((s, u) => s + Object.keys(u.badges || {}).length, 0) },
+    paliers: cfg.LEVEL_ROLES, roue: WHEEL.map(([poids, prix]) => [poids, prix]) };
 }
 
-const stockPrice = (u) => 50 + Math.floor(Object.entries(u.days || {}).filter(([d]) => Date.now() - Date.parse(d) <= 7 * DAY).reduce((s, [, x]) => s + x, 0) / 20); // même formule que /bourse
 const lastDays = () => [...Array(7)].map((_, k) => new Date(Date.now() - (6 - k) * DAY).toISOString().slice(0, 10));
 
 function memberCard(m, u, n, days, persos) {
@@ -142,6 +150,22 @@ function memberCard(m, u, n, days, persos) {
     badges: Object.keys(u.badges || {}).filter((k) => progress.BADGES[k]), prix: stockPrice(u), jours: days.map((d) => u.days?.[d] || 0), persos,
   };
 }
+// Le fil d'actu : le journal du bot + ce qui était déjà daté dans les données (succès, alliances, loterie, arrivées)
+function news(guild, here) {
+  const g = db.guild(guild.id), out = [];
+  for (const e of journal.store(guild.id)) {
+    const last = out[out.length - 1];
+    if (last && last.k === e.k && e.k === 'heistWin' && e.t - last.t < 3000) { if (here.has(e.u)) last.u.push(e.u); continue; } // toute l'équipe d'un braquage sur une ligne
+    if (!here.has(e.u)) continue;
+    const c = e.c && gacha._api.byId(e.c);
+    out.push({ t: e.t, k: e.k, u: [e.u], n: e.n, ...(c ? { perso: c.name, img: c.image, rar: gacha._api.RARITY.indexOf(gacha._api.rarityOf(c.rank)) } : {}) });
+  }
+  for (const [id, u] of Object.entries(g.users)) if (here.has(id)) for (const [b, t] of Object.entries(u.badges || {})) if (progress.BADGES[b]) out.push({ t, k: 'badge', u: [id], b });
+  for (const a of Object.values(ally.store(guild.id))) if (here.has(a.a) && here.has(a.b)) out.push({ t: a.since, k: 'alliance', u: [a.a, a.b], nom: a.name || null });
+  const l = g.lottery?.last; if (l && here.has(l.winner)) out.push({ t: l.at, k: 'loterie', u: [l.winner], n: l.prize });
+  for (const m of here.values()) if (Date.now() - (m.joinedTimestamp || 0) < 21 * DAY) out.push({ t: m.joinedTimestamp, k: 'arrivee', u: [m.id] });
+  return out.sort((a, b) => b.t - a.t).slice(0, 40);
+}
 // Ce que tout le monde voit à l'identique, recalculé au plus toutes les 5 s
 let shared = { at: 0, v: null };
 function sharedInfo(guild) {
@@ -150,7 +174,7 @@ function sharedInfo(guild) {
   const nb = {}; for (const o of Object.values(gacha._api.gstore(guild.id).owners)) nb[o] = (nb[o] || 0) + 1;
   const list = humans(guild).sort((a, b) => (a.joinedTimestamp || 0) - (b.joinedTimestamp || 0));
   const potes = list.map((m, k) => memberCard(m, g.users[m.id] || {}, k + 1, days, nb[m.id] || 0));
-  const here = new Set(list.map((m) => m.id));
+  const here = new Map(list.map((m) => [m.id, m]));
   const now = parisNow(), today = Date.UTC(now.y, now.m - 1, now.d);
   const anniversaires = Object.entries(g.birthdays).filter(([id]) => here.has(id)).map(([id, b]) => {
     let t = Date.UTC(now.y, b.month - 1, b.day); if (t < today) t = Date.UTC(now.y + 1, b.month - 1, b.day);
@@ -160,7 +184,10 @@ function sharedInfo(guild) {
   const p = pot(guild.id);
   shared = { at: Date.now(), v: {
     serveur: { nom: guild.name, icone: guild.iconURL({ extension: 'webp', size: 128, forceStatic: true }), id: guild.id },
-    potes, duos, anniversaires, ...liveInfo(guild),
+    potes, duos, anniversaires, ...liveInfo(guild), journal: news(guild, here),
+    primes: Object.entries(collectif.bounties(guild.id)).filter(([id, b]) => b.total > 0 && here.has(id)).map(([id, b]) => ({ id, n: b.total })).sort((a, b) => b.n - a.n).slice(0, 6),
+    alliances: Object.values(ally.store(guild.id)).filter((a) => here.has(a.a) && here.has(a.b)).map((a) => ({ a: a.a, b: a.b, nom: a.name || null, banque: ally.bank(a), palier: ally.tierOf(a).name, depuis: a.since })).sort((a, b) => b.banque - a.banque),
+    jeux: { roue: WHEEL.map(([poids, prix]) => [poids, prix]), gratter: SYMBOLS.map(([s, prix]) => [s, prix]), coffre: { prix: CHEST.PRICE, jackpot: CHEST.PRICE * 50 }, roll: gacha._api.G.ROLL_PRICE },
     cagnotte: { total: p.total, but: POT.GOAL, doubleXp: doubleXpUntil(guild.id) > Date.now() ? doubleXpUntil(guild.id) : null },
     semaine: { fin: nextAt('Sun', DRAW_HOUR), prix: WEEK_REWARDS },
     paliers: cfg.LEVEL_ROLES, succes: Object.fromEntries(Object.entries(progress.BADGES).map(([k, [e, nom, comment]]) => [k, { e, nom, comment }])),
@@ -186,6 +213,7 @@ function mine(guild, uid) {
     quetes: q.list.map((x) => ({ nom: progress.QUESTS[x.k].label, fait: x.have, sur: progress.QUESTS[x.k].n, ok: x.done })), quetesBonus: q.bonus, quetesPrix: progress.QUEST,
     daily: at(u.lastDaily, DAY - 3_600_000), travail: at(u.lastWork, 3_600_000), roue: u.lastWheel !== today,
     rolls: u.rollHour === hour ? Math.max(0, G.FREE_ROLLS - (u.rollsUsed || 0)) : G.FREE_ROLLS, rollsMax: G.FREE_ROLLS, claim: at(u.lastClaim, G.CLAIM_CD),
+    coffre: at(u.lastChest, 10 * 60_000), gratter: at(u.lastScratch, 3 * 60_000),
     tickets: lottery(guild.id).tickets[uid] || 0,
     actions: Object.entries(u.shares || {}).filter(([, s]) => s.n > 0).map(([id, s]) => ({ id, n: s.n, cout: s.cost })),
   };
@@ -194,6 +222,35 @@ async function charas(guild) {
   await Promise.race([gacha._api.loadPool().catch(() => null), new Promise((r) => setTimeout(r, 8000))]);
   const owners = gacha._api.gstore(guild.id).owners;
   return { persos: (gacha._api.pool() || []).map((c) => ({ id: c.id, nom: c.name, img: c.image, rang: c.rank, serie: c.series || null, rar: gacha._api.RARITY.indexOf(gacha._api.rarityOf(c.rank)), a: owners[c.id] || null })), raretes: gacha._api.RARITY.map((r) => ({ nom: r.name, valeur: r.value })) };
+}
+
+// La galerie : les photos et vidéos du salon « media », lues dans Discord à la demande. Rien n'est copié sur le site :
+// une photo supprimée sur Discord disparaît d'ici. Seuls ceux qui voient le salon sur Discord voient la galerie.
+const galleryChannel = (guild) => [...guild.channels.cache.values()].find((c) => c.isTextBased?.() && !c.isVoiceBased?.() && !c.isThread?.() && c.messages && /media|photo|galerie|clips/i.test(c.name));
+let gal = { at: 0, v: [] };
+async function gallery(guild, viewer) {
+  const ch = galleryChannel(guild), can = ch?.permissionsFor(viewer);
+  if (!can?.has('ViewChannel') || !can.has('ReadMessageHistory')) return [];
+  if (Date.now() - gal.at < 5 * 60_000) return gal.v;
+  gal.at = Date.now();
+  const items = [];
+  let before;
+  for (let n = 0; n < 3 && items.length < 90; n++) {
+    const page = await ch.messages.fetch({ limit: 100, before, cache: false }).catch((e) => { console.warn('[passione] galerie :', e.message); return null; });
+    if (!page?.size) break;
+    for (const m of page.values()) {
+      before = m.id;
+      if (m.author?.bot) continue;
+      for (const a of m.attachments.values()) {
+        const type = /^image\/(png|jpe?g|webp|gif)/.test(a.contentType || '') ? 'image' : /^video\/(mp4|webm|quicktime)/.test(a.contentType || '') ? 'video' : null;
+        if (!type || a.spoiler || /^SPOILER_/.test(a.name || '')) continue;
+        items.push({ type, url: a.url, mini: type === 'image' && a.proxyURL ? a.proxyURL : null, l: a.width || 0, h: a.height || 0, u: m.author.id, t: m.createdTimestamp });
+      }
+    }
+    if (page.size < 100) break;
+  }
+  gal.v = items;
+  return items;
 }
 
 // ---------- Connexion ----------
@@ -238,6 +295,10 @@ async function callback(req, res, next) {
 // null = pas membre du serveur ; une panne de Discord, elle, remonte en erreur (on ne déconnecte personne pour ça)
 async function memberOf(guild, uid) { return guild.members.cache.get(uid) || guild.members.fetch(uid).catch((e) => { if (e.code === 10007 || e.code === 10013) return null; throw e; }); }
 
+function readBody(req) { // petit JSON (moins de 2 ko)
+  return new Promise((ok) => { let s = ''; req.on('data', (d) => { s += d; if (s.length > 2000) { s = ''; req.destroy(); } }); req.on('end', () => { try { ok(JSON.parse(s) || {}); } catch { ok({}); } }); req.on('error', () => ok({})); });
+}
+
 // ---------- Pages ----------
 const pageCache = new Map();
 function page(base) { // index.html avec la bonne adresse de base (/passione ou /) et l'aperçu pour Discord
@@ -257,6 +318,17 @@ async function handle(req, res, base) {
   let p; try { p = decodeURIComponent(req.path).slice(base.length) || '/'; } catch { return res.status(400).end(); }
   res.set({ 'Content-Security-Policy': CSP, 'X-Robots-Tag': 'noindex, nofollow' });
   if (req.method === 'POST' && p === '/quitter') { setCookie(res, COOKIE, '', 0); return sendJson(req, res, { ok: true }); }
+  if (req.method === 'POST' && p.startsWith('/api/jouer/')) {
+    if (req.headers.origin && new URL(req.headers.origin).host !== req.headers.host) return res.status(403).end(); // seulement depuis notre page
+    const uid = sessionUser(req), guild = home();
+    if (!uid) return sendJson(req, res, { souci: 'connexion' }, 401);
+    if (!guild) return sendJson(req, res, { souci: 'bot' }, 503);
+    const me = await memberOf(guild, uid);
+    if (!me) return sendJson(req, res, { souci: 'membre' }, 403);
+    const out = await play(guild, me, p.slice(11), await readBody(req));
+    shared.at = 0;
+    return sendJson(req, res, { ...out, moi: mine(guild, uid) });
+  }
   if (req.method !== 'GET' && req.method !== 'HEAD') return res.status(405).end();
 
   if (p === '/api/sante') return sendJson(req, res, { site: 'passione' });
@@ -286,6 +358,7 @@ async function handle(req, res, base) {
     const me = await memberOf(guild, uid);
     if (!me) { setCookie(res, COOKIE, '', 0); return sendJson(req, res, { souci: 'membre' }, 403); }
     if (p === '/api/album') { await loadMembers(guild); return sendJson(req, res, { ...sharedInfo(guild), vocaux: voiceFor(guild, me), moi: mine(guild, uid) }); }
+    if (p === '/api/galerie') return sendJson(req, res, { photos: await gallery(guild, me) });
     if (p === '/api/persos') return sendJson(req, res, await charas(guild));
     const g = /^\/guides\/([a-z]+)\.pdf$/.exec(p), f = g && path.join(GUIDES, g[1] + '.pdf');
     if (f && fs.existsSync(f)) { res.set({ 'Content-Type': 'application/pdf', 'Content-Disposition': `inline; filename="passione-${g[1]}.pdf"`, 'Cache-Control': 'private, max-age=3600' }); return fs.createReadStream(f).pipe(res); }

@@ -351,6 +351,7 @@ module.exports = [
       hooks.emit('chest', i.guild.id, i.user.id);
       if (base >= CHEST.PRICE * 50) hooks.emit('chestJackpot', i.guild.id, i.user.id);
       if (gain > CHEST.PRICE) hooks.emit('casinoWin', i.guild.id, i.user.id);
+      i.site?.({ gain, base, prix: CHEST.PRICE, jackpot: base >= CHEST.PRICE * 50 }); // joué depuis le site (passione/jouer.js)
       i.reply({ embeds: [embed(`${label}\n\nTu ouvres le coffre… **+${fmt(gain)}** ${cfg.CURRENCY}${crazyTag(i.guild.id)}\nSolde : ${money(u.coins)}`, gain >= CHEST.PRICE * 50 ? cfg.COLOR_GOLD : gain > CHEST.PRICE ? cfg.COLOR_OK : cfg.COLOR).setTitle('🧰 Coffre mystère')] });
     },
   },
@@ -369,6 +370,7 @@ module.exports = [
       if (s.prize >= 20000) hooks.emit('scratchJackpot', i.guild.id, i.user.id);
       u.coins += s.prize - SCRATCH.PRICE; // payé tout de suite (rien n'est perdu si le bot redémarre)
       db.save();
+      if (i.site) return i.site({ grille: s.grid, gain: s.prize, sym: s.sym || null, prix: SCRATCH.PRICE }); // joué depuis le site : on gratte à l'écran
       const id = id6();
       scratchStore(i.guild.id)[id] = s;
       db.save();
@@ -387,6 +389,8 @@ module.exports = [
       u.coins += gain;
       db.save();
       hooks.emit('wheel', i.guild.id, i.user.id);
+      if (base >= 10000) hooks.emit('wheelMega', i.guild.id, i.user.id);
+      i.site?.({ gain, base });
       i.reply({ embeds: [embed(`🎡 La roue tourne… tourne… et s'arrête sur…\n\n${label} **+${fmt(gain)}** ${cfg.CURRENCY}${crazyTag(i.guild.id)}\nSolde : ${money(u.coins)}`, gain >= 2000 ? cfg.COLOR_GOLD : cfg.COLOR).setTitle('🎡 Roue de la fortune')] });
     },
   },
@@ -728,4 +732,4 @@ module.exports.buttons = {
   },
 };
 // Pour /taux : les vrais réglages, pour que les taux affichés suivent toujours le code
-module.exports._rates = { CHEST, CHEST_TABLE, SCRATCH, SYMBOLS, WHEEL, HEIST, GANG, ROCKET, heistChance, gangChance, gangSteal, investTable, INVEST };
+module.exports._rates = { CHEST, CHEST_TABLE, stockPrice, SCRATCH, SYMBOLS, WHEEL, HEIST, GANG, ROCKET, heistChance, gangChance, gangSteal, investTable, INVEST };

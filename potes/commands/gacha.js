@@ -192,6 +192,7 @@ module.exports = [
       for (const [k, v] of Object.entries(gs.rolls)) if (Date.now() - v.at > 10 * 60_000) delete gs.rolls[k];
       db.save();
       const until = Date.now() + G.CLAIM_WINDOW;
+      i.site?.({ cle: key, perso: { id: c.id, nom: c.name, img: c.image, rang: c.rank, serie: series, rar: RARITY.indexOf(rarityOf(c.rank)) }, a: owner || null, fin: until });
       await i.editReply({ content: `🎴 ${i.user} roll… *(${left})*`, embeds: [card(c, series, owner, '', owner ? 0 : until)], components: owner ? [] : claimRow(key, false), allowedMentions: { users: [] } });
       if (!owner) setTimeout(() => { if (gs.rolls[key] && !gs.owners[c.id]) i.editReply({ embeds: [card(c, series, null, '', until)], components: claimRow(key, true) }).catch(() => {}); }, G.CLAIM_WINDOW);
     },
@@ -341,7 +342,8 @@ module.exports.buttons = {
       gs.owners[roll.id] = i.user.id;
       u.lastClaim = Date.now();
       db.save();
-      hooks.emit('claim', i.guild.id, i.user.id, 1, { rank: byId(roll.id)?.rank });
+      hooks.emit('claim', i.guild.id, i.user.id, 1, { rank: byId(roll.id)?.rank, id: roll.id });
+      i.site?.({ ok: true });
       const c = byId(roll.id);
       return i.update({ content: `💖 ${i.user} claim **${c?.name || 'ce perso'}** !`, embeds: c ? [card(c, c.series || seriesCache.get(c.id), i.user.id)] : [], components: [], allowedMentions: { users: [] } });
     }

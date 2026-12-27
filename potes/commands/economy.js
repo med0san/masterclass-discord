@@ -99,6 +99,7 @@ module.exports = [
       u.coins += gain + series.total;
       db.save();
       hooks.emit('daily', interaction.guild.id, interaction.user.id);
+      interaction.site?.({ gain: gain + series.total, serie: u.streak });
       const sTxt = series.total ? `\n📚 Bonus séries complètes (${series.done.length}) : +${money(series.total)}` : '';
       interaction.reply({ embeds: [embed(`🎁 Tu récupères ${money(gain)} !${sTxt}\n🔥 Série : **${u.streak} jour${u.streak > 1 ? 's' : ''}**${u.streak < 11 ? ' (le bonus augmente jusqu\'à 10 jours)' : ' (bonus max !)'}\n💰 Solde : ${money(u.coins)}`, cfg.COLOR_GOLD)] });
     },
@@ -113,6 +114,7 @@ module.exports = [
       const gain = rand(min, max);
       u.coins += gain; u.lastWork = Date.now(); db.save();
       hooks.emit('work', interaction.guild.id, interaction.user.id);
+      interaction.site?.({ gain, job });
       interaction.reply({ embeds: [embed(`💼 Tu ${job} et tu gagnes ${money(gain)} !`, cfg.COLOR_OK)] });
     },
   },

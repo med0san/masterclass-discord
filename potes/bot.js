@@ -37,6 +37,7 @@ const panels = require('./features/panels');
 const despam = require('./features/despam');
 const alts = require('./features/alts');
 const progress = require('./features/progress');
+require('./features/journal'); // fil d'actu du site
 const hooks = require('./hooks');
 buttons.panel = panels.makeButtons(commands).panel;
 // Le salon de chaque commande (catégorie BOT, voir features/botchannels.js)

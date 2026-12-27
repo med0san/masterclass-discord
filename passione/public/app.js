@@ -33,10 +33,35 @@ function duree(ms) {
 const jusqua = (t, fini = 'maintenant') => h('span.num', { 'data-fin': t, 'data-fini': fini }, t > Date.now() ? duree(t - Date.now()) : fini);
 setInterval(() => { for (const el of document.querySelectorAll('[data-fin]')) { const l = el.dataset.fin - Date.now(), t = l > 0 ? duree(l) : el.dataset.fini; if (el.textContent !== t) el.textContent = t; } }, 1000);
 
+function ilYa(t) {
+  const m = (Date.now() - t) / 60_000;
+  return m < 1.5 ? 'à l\'instant' : m < 60 ? `il y a ${Math.floor(m)} min` : m < 1440 ? `il y a ${Math.floor(m / 60)} h` : m < 2880 ? 'hier' : m < 43200 ? `il y a ${Math.floor(m / 1440)} j` : new Date(t).toLocaleDateString('fr-FR', { day: 'numeric', month: 'long' });
+}
+const calme = matchMedia('(prefers-reduced-motion: reduce)');
+const graine = (txt) => { let x = 2166136261; for (const c of txt) x = Math.imul(x ^ c.charCodeAt(0), 16777619); return x >>> 0; };
+
 // ---------- Réseau ----------
 let D = null, P = null, vus = false; // l'album, les persos
 const api = async (u) => { const r = await fetch(u, { credentials: 'same-origin' }); const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.souci || 'erreur'), { souci: j.souci || 'erreur' }); return j; };
 const pote = (id) => D.potes.find((p) => p.id === id);
+async function jouerA(quoi, corps = {}) { // lance une vraie commande du bot
+  const rep = await fetch('api/jouer/' + quoi, { method: 'POST', credentials: 'same-origin', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(corps) }).then((x) => x.json()).catch(() => ({ refus: 'Pas de réponse. Vérifie ta connexion et réessaie.' }));
+  if (rep.souci) return { refus: SOUCIS[rep.souci] || 'Ça n\'a pas marché. Réessaie.' };
+  if (rep.moi) D.moi = rep.moi;
+  if (rep.coins != null) { const me = pote(D.moi.id); if (me) me.coins = rep.coins; }
+  return rep;
+}
+function annonce(texte, bon) { // petit message en bas de l'écran
+  document.querySelector('.toast')?.remove();
+  const t = h('p.toast' + (bon ? '.bon' : ''), { role: 'status' }, texte);
+  document.body.append(t); setTimeout(() => t.remove(), 4200);
+}
+function confettis(n = 40) {
+  if (calme.matches) return;
+  const z = h('div.confettis', { 'aria-hidden': 'true' }), c = ['#ffd21f', '#e5203f', '#ffffff', '#4c8dff', '#1b1145'];
+  for (let k = 0; k < n; k++) z.append(h('i', { style: { left: `${Math.random() * 100}%`, background: c[k % 5], 'animation-delay': `${Math.random() * 0.35}s`, '--dx': `${(Math.random() - 0.5) * 240}px`, '--rot': `${Math.random() * 900 - 450}deg` } }));
+  document.body.append(z); setTimeout(() => z.remove(), 3200);
+}
 
 const SOUCIS = {
   membre: 'Ce compte Discord n\'est pas sur le serveur Passione. Demande une invitation à un pote, puis reconnecte-toi.',
@@ -59,48 +84,31 @@ function vignette(p, { bouton = true, k = 0 } = {}) {
 }
 const rond = (p) => { const i = h('img.rond', { src: p.av, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }); i.addEventListener('error', () => i.replaceWith(h('span.rond')), { once: true }); return i; };
 
-// ---------- Couverture ----------
-async function couverture(souci) {
-  document.title = 'Passione';
-  const etat = h('p.etat', { 'aria-live': 'polite' }, 'Une vignette par pote.'), cases = h('div.cases', { 'aria-hidden': 'true' });
-  const lot = h('p');
-  $app.replaceChildren(h('div.couverture',
-    h('h1', 'Passione'),
-    h('div.plat',
-      h('main.intro', { id: 'page', style: { margin: '0', padding: '0' } },
-        souci && SOUCIS[souci] && h('p.souci', { role: 'alert' }, SOUCIS[souci]),
-        etat, lot,
-        h('a.bouton.jaune', { href: 'connexion' }, 'Se connecter avec Discord'),
-        h('small', 'L\'album est réservé aux membres du serveur. Déjà sur Discord ? Tape ', h('b', '/site'), ' et le bot t\'ouvre la porte.')),
-      cases)));
-  const s = await api('api/public').catch(() => null);
-  if (!s?.pret) { lot.remove(); if (souci !== 'bot') etat.textContent = 'Une vignette par pote. Le bot redémarre, l\'album rouvre dans 2 à 3 minutes.'; setTimeout(() => !D && etat.isConnected && couverture(souci), 20_000); return; }
-  etat.textContent = `${pl(s.membres, 'pote')} dans l'album, ${s.vocal ? `${fmt(s.vocal)} en vocal en ce moment` : 'personne en vocal pour l\'instant'}.`;
-  if (s.loterie.jackpot) lot.replaceChildren(`Jackpot de la loterie : ${fmt(s.loterie.jackpot)} pièces, tirage dans `, jusqua(s.loterie.tirage), '.'); else lot.remove();
-  cases.replaceChildren(...Array.from({ length: Math.min(s.membres, 84) }, (_, k) => h('span.vide', String(k + 1))));
-}
-
 // ---------- Structure ----------
 const PAGES = {
   accueil: ['Accueil', 'M4 11l8-7 8 7v9h-5v-6H9v6H4z', accueil],
+  jouer: ['Jouer', 'M7 8h10a4 4 0 014 4l-1 5a2.4 2.4 0 01-4.200.8L14.500 16h-5l-1.300 1.800A2.400 2.400 0 014 17l-1-5a4 4 0 014-4zM8 10.500v3M6.500 12h3M16 11.500v1', (n) => pageJouer(n)],
   album: ['Album', 'M5 4h14v16H5zM9 4v16M12.5 9h3.5M12.5 13h3.5', album],
   classement: ['Classement', 'M3 20v-7h6v7M9 20V5h6v15M15 20v-10h6v10z', classement],
   persos: ['Persos', 'M7 3h10v14H7zM4 7v14h10M12 7l1.2 2.4 2.6.4-1.9 1.8.5 2.6-2.4-1.2-2.4 1.2.5-2.6-1.9-1.8 2.6-.4z', persos],
-  jeux: ['Jeux', 'M7 8h10a4 4 0 014 4l-1 5a2.4 2.4 0 01-4.200.8L14.500 16h-5l-1.300 1.800A2.400 2.400 0 014 17l-1-5a4 4 0 014-4zM8 10.500v3M6.500 12h3M16 11.500v1', jeux],
+  galerie: ['Galerie', null, (n) => galerie(n)],
+  versus: ['Versus', null, (n) => versus(n)],
+  quiestce: ['Qui est-ce ?', null, (n) => quiEstCe(n)],
 };
+const PARENT = { galerie: 'accueil', versus: 'jouer', quiestce: 'jouer' };
 const route = () => (PAGES[location.hash.slice(1)] ? location.hash.slice(1) : 'accueil');
 function cadre() {
   $app.replaceChildren(
     h('header.dos', h('div',
       h('a.titre', { href: '#accueil' }, 'Passione'),
-      h('nav.onglets', { 'aria-label': 'Pages' }, Object.entries(PAGES).map(([k, [nom, d]]) => h('a', { href: '#' + k, 'data-page': k }, svg(d), nom))),
+      h('nav.onglets', { 'aria-label': 'Pages' }, Object.entries(PAGES).filter(([, x]) => x[1]).map(([k, [nom, d]]) => h('a', { href: '#' + k, 'data-page': k }, svg(d), nom))),
       h('button.quitter', { type: 'button', onclick: async () => { await fetch('quitter', { method: 'POST' }); D = null; history.replaceState(null, '', location.pathname); couverture(); } }, 'Se déconnecter'))),
     h('main', { id: 'page', tabindex: '-1' }), h('dialog', { id: 'fiche', 'aria-label': 'Fiche d\'un pote', onclick: (e) => e.target === e.currentTarget && e.currentTarget.close() }));
 }
 function rendre(neuf) {
   const r = route(), main = document.getElementById('page');
   document.title = r === 'accueil' ? 'Passione' : `${PAGES[r][0]} de Passione`;
-  for (const a of document.querySelectorAll('.onglets a')) a.dataset.page === r ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
+  for (const a of document.querySelectorAll('.onglets a')) a.dataset.page === (PARENT[r] || r) ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
   const y = scrollY, garde = !neuf && document.activeElement?.id;
   main.replaceChildren(...[PAGES[r][2](neuf)].flat().filter(Boolean));
   if (neuf) scrollTo(0, 0); else { scrollTo(0, y); if (garde) document.getElementById(garde)?.focus(); }
@@ -117,9 +125,9 @@ function accueil() {
       h('ul.rangee', c.gens.map((v) => { const p = pote(v.id), e = etatVoc(v); return p && h('li', vignette(p), e && h(`span.signe${e[1] ? '.direct' : ''}`, e[0])); })))))
       : h('p.note', 'Lance le mouvement : rejoins «\u00a0Crée ton vocal\u00a0» sur Discord, il s\'affichera ici.'));
   return [
-    (D.folle || D.boss) && h('div', D.folle && h('p.vif', h('span', `Heure folle : gains du casino ×${D.folle.mult}`), h('span', 'encore ', jusqua(D.folle.fin, 'fini'))),
+    (D.folle || D.boss) && h('div', D.folle && h('p.vif', h('span', `Heure folle : gains du casino ×${D.folle.mult}`), h('span', 'encore ', jusqua(D.folle.fin, 'fini')), h('a', { href: '#jouer' }, 'Va jouer')),
       D.boss && h('div.vif.boss', h('span', D.boss.nom), h('progress', { value: D.boss.pv, max: D.boss.max, 'aria-label': 'Points de vie du boss' }), h('span.num', `${fmt(D.boss.pv)} PV`), h('span', 'il fuit dans ', jusqua(D.boss.fin, 'fini')))),
-    vocal, me && maVignette(me, m), me && !m.nouveau && aFaire(m), serveur()];
+    vocal, me && me.xp > 0 && annonceRecit(), me && !m.nouveau && aFaire(m), me && maVignette(me, m), h('section.bloc.cote', filActu(8), h('div', poteDuJour(), avisRecherche())), bandePhotos(), serveur()];
 }
 function niveau(p) {
   return h('div', h('p', h('b', `Niveau ${p.niv}`), `, plus que ${fmt(p.xpPour - p.xpDans)} XP avant le ${p.niv + 1}`),
@@ -138,16 +146,22 @@ function maVignette(p, m) {
       chiffres([p.xp > 0 && ['Classement XP', rang === 1 ? '1er' : `${rang}e`], ['Pièces sur toi', fmt(p.coins)], ['En banque', fmt(m.banque || 0)], ['En vocal', heures(p.voc)], ['Messages', fmt(p.msg)], ['Persos', fmt(p.persos)], ['Succès', `${p.badges.length} sur ${Object.keys(D.succes).length}`]]),
       h('p', { style: { 'margin-top': '22px' } }, h('button.bouton', { type: 'button', onclick: () => fiche(p.id) }, 'Voir tes succès et tes potes')))));
 }
+async function encaisse(quoi, bouton) { // /daily et /travail en un clic
+  bouton.disabled = true;
+  const x = await jouerA(quoi);
+  if (x.refus) annonce(x.refus); else { annonce(quoi === 'daily' ? `+${fmt(x.r.gain)} pièces, série de ${pl(x.r.serie, 'jour')} !` : `Tu ${x.r.job} : +${fmt(x.r.gain)} pièces !`, true); confettis(18); }
+  rendre();
+}
 function aFaire(m) {
   const now = Date.now();
   const li = (fait, nom, etat) => h('li' + (fait ? '.fait' : ''), h('span.case', fait && svg(COCHE)), h('b', nom, fait && h('span.sr', ' (fait)')), h('span.num', etat));
-  const pret = () => h('span.pret', 'Prêt');
-  const cmd = (dispo, nom, t) => li(!dispo, nom, dispo ? pret() : t ? h('span.note', 'dans ', jusqua(t)) : h('span.note', 'demain'));
+  const cmd = (dispo, nom, t, action) => li(!dispo, nom, dispo ? action : t ? h('span.note', 'dans ', jusqua(t)) : h('span.note', 'demain'));
+  const prends = (quoi, nom) => h('button.mini', { type: 'button', id: 'fais-' + quoi, onclick: (e) => encaisse(quoi, e.currentTarget) }, nom), va = (nom) => h('a.mini', { href: '#jouer' }, nom);
   return h('section.bloc', h('h2', 'À faire aujourd\'hui'), h('div.faire',
     h('ul', m.quetes.map((q) => li(q.ok, q.nom, q.ok ? h('span.note', `+${fmt(m.quetesPrix.REWARD)}`) : `${q.fait} sur ${q.sur}`)),
       li(m.quetesBonus, 'Finir les 3 quêtes', h(m.quetesBonus ? 'span.note' : 'span', `+${fmt(m.quetesPrix.ALL_BONUS)}`))),
-    h('ul', cmd(m.daily <= now, '/daily', m.daily), cmd(m.travail <= now, '/travail', m.travail), cmd(m.roue, '/roue'),
-      li(!m.rolls, '/roll', m.rolls ? h('span.pret', pl(m.rolls, 'gratuit')) : h('span.note', 'dans ', jusqua(Math.ceil(now / 3600e3) * 3600e3))), cmd(m.claim <= now, 'Claim un perso', m.claim))));
+    h('ul', cmd(m.daily <= now, 'Le daily', m.daily, prends('daily', 'Récupérer')), cmd(m.travail <= now, 'Bosser', m.travail, prends('travail', 'Au travail')), cmd(m.roue, 'La roue du jour', 0, va('Tourner')),
+      li(!m.rolls, 'Les rolls', m.rolls ? va(`${m.rolls} à ouvrir`) : h('span.note', 'dans ', jusqua(Math.ceil(now / 3600e3) * 3600e3))), cmd(m.claim <= now, 'Claim un perso', m.claim, h('span.pret', 'Prêt')))));
 }
 function serveur() {
   const l = D.loterie, t = D.moi.tickets || 0, c = D.cagnotte;
@@ -163,13 +177,69 @@ function serveur() {
       D.anniversaires.length > 0 && h('div', { style: { 'margin-top': '32px' } }, h('h3', 'Prochains anniversaires'), h('ul.anniv', D.anniversaires.map((a) => { const p = pote(a.id); return h('li', rond(p), h('span', h('b', p.nom), h('br'), `${a.jour === 1 ? '1er' : a.jour} ${MOIS[a.mois - 1]}`), h('span', a.dans === 0 ? 'aujourd\'hui' : a.dans === 1 ? 'demain' : `dans ${a.dans} j`)); })))));
 }
 
+// Le journal de la bande
+const PHRASES = {
+  levelUp: (e) => [`passe niveau ${e.n}`], claim: (e) => ['attrape ', h('b', e.perso || 'un perso')], heistWin: (e) => [e.u.length > 1 ? 'réussissent un braquage' : 'réussit un braquage'], stealWin: () => ['réussit un vol'],
+  chestJackpot: () => ['décroche le jackpot ×50 du coffre'], scratchJackpot: () => ['gratte trois 💎'], slotJackpot: () => ['met la machine en feu'], wheelMega: () => ['fait le MÉGA à la roue : 10 000 pièces'],
+  combatWin: () => ['gagne un combat de persos'], betray: () => ['trahit son allié'], quizWin: () => ['gagne une question éclair'], guessWin: () => ['devine le perso en premier'], dropWin: () => ['attrape un drop de pièces'], auctionSold: () => ['vend un perso aux enchères'],
+  badge: (e) => ['débloque ', h('b', `${D.succes[e.b].e} ${D.succes[e.b].nom}`)], alliance: (e) => ['s\'allient', e.nom ? [' : ', h('b', e.nom)] : ''], loterie: (e) => [`gagne la loterie : ${fmt(e.n)} pièces`], arrivee: () => ['rejoint la bande'],
+};
+const noms = (l) => l.map((x, k) => [k ? (k === l.length - 1 ? ' et ' : ', ') : '', h('b', x.nom)]);
+function filActu(max) {
+  const l = D.journal.filter((e) => PHRASES[e.k]), zone = h('ul.fil'), plus = h('button.mini', { type: 'button', onclick: () => { max += 16; dessine(); } }, 'Voir plus');
+  const dessine = () => { zone.replaceChildren(...l.slice(0, max).map((e) => { const qui = e.u.map(pote).filter(Boolean); return h('li', h('span.paire', qui.slice(0, 3).map(rond)), h('span', noms(qui), ' ', PHRASES[e.k](e), h('small', ilYa(e.t))), e.img && h('span.fil-img', photo(e.img))); })); plus.hidden = l.length <= max; };
+  dessine();
+  return h('div', h('h2', 'Le journal'), l.length ? [zone, plus] : h('p.note', { style: { 'margin-top': '18px' } }, 'Rien pour l\'instant. Le prochain exploit s\'affichera ici.'));
+}
+function poteDuJour() { // le même pour tout le monde, change à minuit
+  const l = D.potes.filter((p) => p.xp > 0); if (!l.length) return null;
+  const p = l[graine(new Date().toLocaleDateString('fr-FR', { timeZone: 'Europe/Paris' }) + 'pote') % l.length], duo = D.duos.find((x) => x[0] === p.id || x[1] === p.id), ami = duo && pote(duo[0] === p.id ? duo[1] : duo[0]);
+  return h('div', h('h2', 'Pote du jour'), h('div.jour', h('div', vignette(p)), h('p', h('b', p.nom), `, c'est ${heures(p.voc)} de vocal et ${pl(p.msg, 'message')}.`, ami ? ` On le croise surtout avec ${ami.nom}.` : '', p.persos ? ` Il garde ${pl(p.persos, 'perso')} dans sa collection.` : '')));
+}
+function avisRecherche() {
+  if (!D.primes.length) return null;
+  return h('div', { style: { 'margin-top': '40px' } }, h('h2', 'Avis de recherche'), h('p.note', { style: { 'margin-top': '8px' } }, 'La prime va à celui qui réussit un vol sur lui.'), h('ul.recherche', D.primes.slice(0, 3).map((x) => { const p = pote(x.id); return h('li', h('button', { type: 'button', onclick: () => fiche(p.id) }, h('span.dela', 'Recherché'), photo(p.av), h('b', p.nom), h('span.num', `${fmt(x.n)} pièces`))); })));
+}
+
+// ---------- Galerie (le salon media) ----------
+let G = null;
+const chargeGalerie = () => (G && Date.now() - G.at < 5 * 60_000 ? Promise.resolve(G.l) : api('api/galerie').then((x) => { G = { at: Date.now(), l: x.photos }; return G.l; }));
+const mini = (p, l) => (p.mini ? `${p.mini}${p.mini.includes('?') ? '&' : '?'}width=${l}&height=${Math.round((l * (p.h || l)) / (p.l || l))}` : p.url);
+function tirage(p, k, l) { // une photo collée dans l'album
+  const q = pote(p.u);
+  return h('button.tirage', { type: 'button', style: { '--r': penche(k + 3) }, onclick: () => visionneuse(k), 'aria-label': `${p.type === 'video' ? 'Vidéo' : 'Photo'} de ${q?.nom || 'quelqu\'un'}, ${ilYa(p.t)}` },
+    p.type === 'video' ? h('video', { src: p.url + '#t=0.1', preload: 'metadata', muted: true, playsinline: true }) : h('img', { src: mini(p, l), alt: '', loading: 'lazy', referrerpolicy: 'no-referrer', width: p.l || null, height: p.h || null, onerror: (e) => e.currentTarget.closest('.tirage')?.remove() }),
+    p.type === 'video' && h('span.lecture', { 'aria-hidden': 'true' }), h('span.nom', q?.nom || 'Ancien pote', h('small', ilYa(p.t))));
+}
+function bandePhotos() {
+  const z = h('section.bloc');
+  const pose = (l) => { if (l.length) z.replaceChildren(h('div.tete', h('h2', 'Les souvenirs'), h('a', { href: '#galerie' }, `Voir les ${l.length} photos et vidéos`)), h('div.bande', l.slice(0, 10).map((p, k) => tirage(p, k, 320)))); else z.remove(); };
+  if (G) pose(G.l); else chargeGalerie().then(pose).catch(() => z.remove());
+  return z;
+}
+function galerie() {
+  const z = h('div', h('p.note', 'Ouverture des souvenirs…'));
+  let max = 30;
+  const pose = (l) => { z.replaceChildren(l.length ? h('div.mur', l.slice(0, max).map((p, k) => tirage(p, k, 480))) : h('p.note', 'Aucune photo pour l\'instant. Poste dans le salon media sur Discord et elle s\'affichera ici.'), ...(l.length > max ? [h('button.bouton.plus', { type: 'button', onclick: () => { max += 30; pose(l); } }, 'Afficher plus')] : [])); };
+  chargeGalerie().then(pose).catch(() => z.replaceChildren(h('p.note', 'Les photos ne répondent pas. Recharge la page dans une minute.')));
+  return h('section.bloc', h('h2', 'Les souvenirs'), h('p.note', { style: { 'margin-top': '8px' } }, 'Tout vient du salon media. Une photo supprimée sur Discord disparaît d\'ici.'), h('div', { style: { 'margin-top': '22px' } }, z));
+}
+function visionneuse(k) {
+  const l = G.l, d = h('dialog.visio', { 'aria-label': 'Photo en grand', onclose: () => d.remove() });
+  const va = (n) => { k = (n + l.length) % l.length; const p = l[k], q = pote(p.u);
+    d.replaceChildren(p.type === 'video' ? h('video', { src: p.url, controls: true, autoplay: true, playsinline: true }) : h('img', { src: p.url, alt: '', referrerpolicy: 'no-referrer', onclick: () => va(k + 1) }),
+      h('div.barre', h('button', { type: 'button', 'aria-label': 'Précédente', onclick: () => va(k - 1) }, '‹'), h('p', h('b', q?.nom || 'Ancien pote'), `, ${ilYa(p.t)}`), h('button', { type: 'button', 'aria-label': 'Suivante', onclick: () => va(k + 1) }, '›'), h('button', { type: 'button', 'aria-label': 'Fermer', onclick: () => d.close() }, '×'))); };
+  d.addEventListener('keydown', (e) => { if (e.key === 'ArrowRight') va(k + 1); if (e.key === 'ArrowLeft') va(k - 1); });
+  document.body.append(d); va(k); d.showModal();
+}
+
 // ---------- Album ----------
 let tri = 'numero';
 function album(neuf) {
   const l = [...D.potes].sort(tri === 'niveau' ? (a, b) => b.xp - a.xp : (a, b) => a.n - b.n);
   const opt = (k, nom) => h('button', { type: 'button', id: 'tri-' + k, 'aria-pressed': String(tri === k), onclick: () => { tri = k; rendre(); } }, nom);
   const presents = [...new Set(D.potes.map((p) => p.palier))].sort((a, b) => a - b);
-  return [h('section.bloc', h('div.tete', h('div', h('h2', `L'album des ${D.potes.length} potes`), h('p.note', { style: { 'margin-top': '8px' } }, 'Le numéro, c\'est l\'ordre d\'arrivée sur le serveur.')), h('div.choix', { style: { margin: '0', padding: '0' } }, opt('numero', 'Par numéro'), opt('niveau', 'Par niveau'))),
+  return [h('section.bloc', h('div.tete', h('div', h('h2', `L'album des ${D.potes.length} potes`), h('p.note', { style: { 'margin-top': '8px' } }, 'Le numéro, c\'est l\'ordre d\'arrivée sur le serveur.')), h('div.choix', { style: { margin: '0', padding: '0' } }, opt('numero', 'Par numéro'), opt('niveau', 'Par niveau'), h('a.lien', { href: '#versus' }, 'Comparer'))),
     h('div.planche' + (neuf ? '.colle' : ''), l.map((p, k) => vignette(p, { k })))),
   h('section.bloc', h('h3', 'La couleur suit le niveau'), h('ul.legende', { style: { 'margin-top': '12px' } }, D.paliers.map((r, k) => ({ nom: `${r.name}, niveau ${r.level}`, k: k + 1 })).map((r) => h('li', h(`span.vignette.p${r.k}`, h('span.photo')), h('span' + (presents.includes(r.k) ? '' : '.note'), r.nom)))))];
 }
@@ -181,7 +251,8 @@ async function fiche(id) {
   const a = Object.entries(D.succes).sort(([x], [y]) => p.badges.includes(y) - p.badges.includes(x));
   d.replaceChildren(h('button.fermer', { type: 'button', 'aria-label': 'Fermer', onclick: () => d.close() }, '×'), h('div.fiche',
     h('div.moi', h('div.grande', vignette(p, { bouton: false })), h('div', h('h2', p.nom), p.titre && h('p', { style: { margin: '8px 0' } }, h('b', p.titre)), h('div', { style: { 'margin-top': '12px' } }, niveau(p)),
-      chiffres([[p.id === D.moi.id ? 'Pièces sur toi' : 'Porte-monnaie', fmt(p.coins)], ['En vocal', heures(p.voc)], ['Messages', fmt(p.msg)], ['Série de /daily', `${p.serie} j`]]))),
+      chiffres([[p.id === D.moi.id ? 'Pièces sur toi' : 'Porte-monnaie', fmt(p.coins)], ['En vocal', heures(p.voc)], ['Messages', fmt(p.msg)], ['Série de /daily', `${p.serie} j`]]),
+      p.id !== D.moi.id && h('p', { style: { 'margin-top': '20px' } }, h('button.bouton', { type: 'button', onclick: () => { d.close(); VS = [D.moi.id, p.id]; location.hash = 'versus'; } }, `Te comparer à ${p.nom}`)))),
     potes.length > 0 && h('section', h('h3', 'Ses potes de vocal'), h('ul.anniv', potes.map((x) => h('li', rond(x.p), h('b', x.p.nom), h('span.num', heures(x.min)))))),
     coll,
     h('section', h('h3', `Succès : ${p.badges.length} sur ${a.length}`), h('ul.succes', { style: { 'margin-top': '14px' } }, a.map(([k, s]) => h('li' + (p.badges.includes(k) ? '' : '.bloque'), h('span.e', { 'aria-hidden': 'true' }, s.e), h('span', h('b', s.nom), h('small', s.comment))))))));
@@ -192,7 +263,7 @@ async function fiche(id) {
 
 // ---------- Classements ----------
 let vue = 'semaine';
-const VUES = { semaine: 'Cette semaine', niveau: 'Niveau', vocal: 'Vocal', messages: 'Messages', pieces: 'Pièces', duos: 'Duos', bourse: 'Bourse' };
+const VUES = { semaine: 'Cette semaine', niveau: 'Niveau', vocal: 'Vocal', messages: 'Messages', pieces: 'Pièces', duos: 'Duos', alliances: 'Alliances', bourse: 'Bourse' };
 function rangs(champ, val, sous, max = 50) {
   const l = D.potes.filter((p) => p[champ] > 0).sort((a, b) => b[champ] - a[champ]).slice(0, max), top = l[0]?.[champ] || 1;
   if (!l.length) return h('p.note', 'Encore personne ici. Parlez, passez en vocal, et ça se remplit.');
@@ -208,9 +279,10 @@ function classement() {
     messages: () => rangs('msg', (p) => fmt(p.msg)),
     pieces: () => [h('p.note', 'Ce que chacun a sur lui. Les comptes en banque restent secrets.'), rangs('coins', (p) => fmt(p.coins), (p) => p.titre)],
     duos: () => (D.duos.length ? h('ol.rangs', D.duos.slice(0, 20).map(([a, b, min], k) => { const x = pote(a), y = pote(b), moi = a === D.moi.id || b === D.moi.id; return h('li' + (moi ? '.toi' : ''), h('div.ligne.duo', h('span.place', String(k + 1)), h('span.paire', rond(x), rond(y)), h('span.qui', h('b', `${x.nom} et ${y.nom}`)), h('span.val.num', heures(min))), h('span.tige', { style: { width: `${(min / D.duos[0][2]) * 100}%` } })); })) : h('p.note', 'Pas encore de duo. Il faut être au moins deux en vocal.')),
+    alliances: () => (D.alliances.length ? [h('p.note', 'À deux, une banque commune qui rapporte. Et une trahison toujours possible.'), h('ol.rangs', D.alliances.map((a, k) => { const x = pote(a.a), y = pote(a.b); return h('li' + (a.a === D.moi.id || a.b === D.moi.id ? '.toi' : ''), h('div.ligne.duo', h('span.place', String(k + 1)), h('span.paire', rond(x), rond(y)), h('span.qui', h('b', a.nom || `${x.nom} et ${y.nom}`), h('small', a.nom ? `${x.nom} et ${y.nom}, ${a.palier}` : a.palier)), h('span.val.num', fmt(a.banque)))); }))] : h('p.note', 'Aucune alliance pour l\'instant. Tape /alliance proposer sur Discord.')),
     bourse,
   }[vue]();
-  return h('section.bloc', h('h2', vue === 'bourse' ? 'La bourse des potes' : vue === 'duos' ? 'Les duos inséparables' : 'Classement'),
+  return h('section.bloc', h('h2', vue === 'bourse' ? 'La bourse des potes' : vue === 'duos' ? 'Les duos inséparables' : vue === 'alliances' ? 'Les alliances' : 'Classement'),
     h('div.choix', { role: 'group', 'aria-label': 'Quel classement' }, Object.entries(VUES).map(([k, nom]) => h('button', { type: 'button', id: 'vue-' + k, 'aria-pressed': String(vue === k), onclick: () => { vue = k; rendre(); document.getElementById('vue-' + k)?.focus(); } }, nom))),
     h('div', { style: { display: 'grid', gap: '18px', 'margin-top': '20px' } }, corps));
 }
@@ -247,31 +319,3 @@ function persos() {
   return h('section.bloc', h('h2', 'Les persos'), h('div.outils', h('input', { type: 'search', id: 'cherche', placeholder: 'Un nom ou un anime', 'aria-label': 'Chercher un perso ou un anime', value: cherche, oninput: (e) => { cherche = e.target.value; montre = 60; remplir(); } }), chips), h('div', { style: { 'margin-top': '20px' } }, zone));
 }
 
-// ---------- Jeux ----------
-const GUIDES = [['economy', 'Économie'], ['bank', 'Banque'], ['casino', 'Casino'], ['lottery', 'Loterie'], ['market', 'Bourse'], ['heists', 'Braquages'], ['gacha', 'Roll anime'], ['ranks', 'Classements'], ['events', 'Événements'], ['gaming', 'Gaming'], ['fun', 'Fun'], ['birthdays', 'Anniversaires'], ['ideas', 'Idées']];
-function jeux() {
-  const jeu = (nom, texte, ...liens) => h('article.jeu', h('div', h('h3', nom), h('p', texte)), h('div.actions', liens.map(([t, href], k) => h('a.bouton' + (k ? '' : '.jaune'), { href }, t))));
-  return [h('section.bloc', h('h2', 'Les jeux de la bande'), h('div',
-    jeu('Raclette Royale', 'Le jeu de soirée. La télé affiche la partie, chaque téléphone devient une manette.', ['Jouer sur ton téléphone', '/soiree'], ['Ouvrir sur la télé', '/soiree/tv']),
-    jeu('Cavale', 'La chasse à l\'homme en vrai, dehors, avec le GPS de vos téléphones.', ['Jouer', '/cavale'], ['Appli Android', '/appli-cavale']))),
-  h('section.bloc', h('h2', 'Les guides de stratégie'), h('ul.guides', GUIDES.map(([k, nom]) => h('li', h('a', { href: `guides/${k}.pdf`, target: '_blank', rel: 'noopener' }, nom)))))];
-}
-
-// ---------- Mise en route ----------
-let dernier = '';
-async function charge(premier) {
-  try {
-    const x = await api('api/album'), s = JSON.stringify(x);
-    const change = s !== dernier; dernier = s; D = x;
-    if (!vus) { vus = true; cadre(); rendre(true); } else if (change && ['accueil', 'album', 'classement'].includes(route())) rendre();
-  } catch (e) {
-    if (e.souci === 'connexion' || e.souci === 'membre') { D = null; vus = false; if (premier || !document.querySelector('.couverture')) couverture(e.souci === 'membre' ? 'membre' : premier); return; }
-    if (!vus) $app.replaceChildren(h('p.attente', e.souci === 'bot' ? SOUCIS.bot : 'L\'album ne répond pas. Nouvel essai dans quelques secondes.'));
-  }
-}
-addEventListener('hashchange', () => D && vus && rendre(true));
-const q = new URLSearchParams(location.search).get('souci');
-if (q) history.replaceState(null, '', location.pathname + location.hash);
-charge(q || 'non');
-setInterval(() => !document.hidden && (D || !document.querySelector('.couverture')) && charge(), 20_000);
-document.addEventListener('visibilitychange', () => !document.hidden && D && charge());

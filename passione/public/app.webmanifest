@@ -1,0 +1,1 @@
+{ "name": "Passione", "short_name": "Passione", "start_url": "./", "scope": "./", "display": "standalone", "lang": "fr", "background_color": "#e5203f", "theme_color": "#e5203f", "icons": [ { "src": "icone-180.png", "sizes": "180x180", "type": "image/png" }, { "src": "icone-512.png", "sizes": "512x512", "type": "image/png" } ] }

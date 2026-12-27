@@ -66,15 +66,21 @@ const needAuth = (req, res, next) => { const u = currentUser(req); if (!u) retur
 const app = express();
 const soiree = require("./soiree"); // Raclette Royale, le jeu de soirée : /soiree/tv sur la télé, /soiree sur les téléphones
 const cavale = require("./cavale"); // Cavale, la chasse à l'homme GPS : /cavale sur les téléphones
+const passione = require("./passione").setup({ getClient: () => bot.client, publicUrl: CFG.publicUrl, clientId: CFG.clientId, clientSecret: CFG.clientSecret, botToken: CFG.botToken }); // le site du serveur des potes : passione.cv et /passione
 app.disable("x-powered-by");
 app.set("trust proxy", 1);
 app.use((req, res, next) => { res.setHeader("X-Content-Type-Options", "nosniff"); res.setHeader("Referrer-Policy", "same-origin"); next(); });
+app.use(passione.middleware); // avant tout le reste : sur passione.cv, on ne sert que le site des potes et leurs jeux
 app.use(soiree.middleware("/soiree"));
 app.use(cavale.middleware("/cavale"));
 app.get("/appli-cavale", (req, res) => res.redirect("/cavale/Cavale.apk")); // hors de /cavale : l'appli Android l'ouvre dans le navigateur, qui sait télécharger
 app.use("/api/ai", express.json({ limit: "8mb" }));                         // les photos envoyées au Prof IA
 app.use("/api/ai-worker/result", express.text({ type: "*/*", limit: "4mb" })); // réponse brute du modèle local
 app.use(express.json({ limit: "2mb" }));
+
+// Connexion au site Passione : même adresse de retour que le site de maths, triée grâce au « state »
+app.get("/auth/passione", passione.startLogin);
+app.get("/auth/callback", passione.callback);
 
 // 1) bouton « Se connecter avec Discord »
 app.get("/auth/login", (req, res) => {

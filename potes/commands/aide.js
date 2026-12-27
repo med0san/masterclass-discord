@@ -25,7 +25,8 @@ const PAGES = {
     '**Comment ça marche**\n' +
     '📋 Chaque salon de la catégorie 🤖 BOT a un **menu déroulant tout en bas** avec ses commandes : choisis, remplis la petite fenêtre si besoin, c\'est parti. Les commandes en `/` marchent aussi.\n' +
     '📘 `/strategie` t\'envoie le **PDF de stratégie** du salon où tu es.\n' +
-    '📊 `/taux` donne les vraies chances de chaque jeu.\n\n' +
+    '📊 `/taux` donne les vraies chances de chaque jeu.\n' +
+    '🌐 `/site` ouvre l\'album de Passione : ta vignette, les classements, les persos.\n\n' +
     '**Par où commencer ?**\n' +
     '1️⃣ `/daily` chaque jour, `/quetes` pour tes 3 quêtes (500 chacune)\n' +
     '2️⃣ `/roue` gratuite tous les jours au casino\n' +

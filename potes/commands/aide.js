@@ -51,7 +51,7 @@ const PAGES = {
   events: ['⚡ Événements', () =>
     '(salon ⚡ evenements, chaque jour entre 11h et 23h)\n💰 2 drops : le premier qui clique • 🧠 2 questions éclair • 🎴 1 devine le perso • 🌧️ 1 pluie de pièces en vocal • 👹 1 boss (bouton Attaquer, butin 20 000) • ⚡ 1 heure folle au casino\n\nActive les notifications du salon pour ne rien rater !'],
   fun: ['😂 Fun, gaming et le reste', () =>
-    '😂 **Fun** : `/tupreferes` `/8ball` `/pfc` `/de` `/choix` `/note` `/ship` `/blague` `/sondage`\n🎮 **Gaming** : `/lfg` trouve des joueurs • `/equipes` avec ton vocal • `/quoijouer`\n🎂 **Anniversaires** : `/anniv definir` (500 pièces offertes le jour J) • `/anniv liste`\n💡 **Idées** : `/idee`, tout le monde vote\n🛠️ **Utile** : `/rappel` `/serveur` `/avatar`\n🔊 **Vocaux perso** : rejoins **Crée ton vocal**, tu deviens chef 👑 (`/voc` pour tout régler)'],
+    '😂 **Fun** : `/tupreferes` `/8ball` `/pfc` `/de` `/choix` `/note` `/ship` `/blague` `/sondage`\n🎮 **Gaming** : `/lfg` trouve des joueurs • `/equipes` avec ton vocal • `/quoijouer`\n🎂 **Anniversaires** : `/anniv definir` (500 pièces offertes le jour J) • `/anniv liste`\n💡 **Idées** : `/idee`, tout le monde vote\n🛠️ **Utile** : `/rappel` `/serveur` `/avatar`\n🤫 **Secret** : `/secret` un message que seuls les potes choisis peuvent lire, puis qui disparaît\n🔊 **Vocaux perso** : rejoins **Crée ton vocal**, tu deviens chef 👑 (`/voc` pour tout régler)'],
   admin: ['🛡️ Admin', () => '`/config` `/evenement` `/annulervol` `/installer` `/annonce` `/ajuster` `/clear` `/timeout` `/dire` `/donnerpieces`'],
 };
 const aideView = (page) => ({

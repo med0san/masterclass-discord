@@ -27,7 +27,7 @@ if (!global.__potesSafety) {
 
 const commands = new Map();
 const buttons = {};
-for (const file of ['voc', 'setup', 'config', 'levels', 'economy', 'extras', 'fortune', 'alliance', 'gacha', 'collectif', 'banque', 'fun', 'gaming', 'utility', 'taux', 'gacha2', 'progress', 'aide']) {
+for (const file of ['voc', 'setup', 'config', 'levels', 'economy', 'extras', 'fortune', 'alliance', 'gacha', 'collectif', 'banque', 'fun', 'gaming', 'utility', 'secret', 'taux', 'gacha2', 'progress', 'aide']) {
   const mod = require(`./commands/${file}`);
   for (const c of mod) commands.set(c.data.name, c);
   Object.assign(buttons, mod.buttons || {});

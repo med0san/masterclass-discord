@@ -416,7 +416,7 @@ function battre(s, reel) {
 function vue(s, p) {
   const o = { code: s.code, phase: s.phase, hote: s.hote, reglages: s.reglages, zone: s.zone, rayon0: s.rayon0, lieuxEtat: s.lieuxEtat, moi: { id: p.id, nom: p.nom, role: p.role, statut: p.statut, perso: p.perso },
     joueurs: tous(s).map(q => ({ id: q.id, nom: q.nom, duo: q.duo || undefined, perso: q.perso, voeu: q.voeu, role: q.role, statut: q.statut, co: !!q.ws || Date.now() - q.posT < 40e3, gps: !!q.pos, pris: !!q.pris })) };
-  if (s.phase === 'salon') { o.lieux = p.id === s.hote ? s.lieux : undefined; o.nbLieux = s.lieux.length; o.danger = !!s.danger; if (p.id === s.hote) o.terrains = Object.entries(TERRAINS).filter(([, t]) => !p.pos || dist(p.pos, t) < 6000).map(([id, t]) => ({ id, nom: t.nom })); }
+  if (s.phase === 'salon') { o.lieux = p.id === s.hote ? s.lieux : undefined; o.nbLieux = s.lieux.length; o.danger = !!s.danger; if (p.id === s.hote) o.terrains = Object.entries(TERRAINS).filter(([, t]) => !p.pos || dist(p.pos, t) < 6000).sort(([, a], [, b]) => (p.pos ? dist(p.pos, a) - dist(p.pos, b) : 0)).map(([id, t]) => ({ id, nom: t.nom })); }
   if (s.phase === 'fin') o.fin = s.fin;
   if (!enJeu(s)) return o;
   const d = D(s), chasse = p.role === 'chasseur' || p.statut === 'elimine', moi = p.pos, libre = p.statut === 'libre', solo = s.reglages.mode === 'pacte';
@@ -518,7 +518,7 @@ function agir(s, p, m) {
     case 'zone': { const q = point(m); if (!hote || s.phase !== 'salon' || !q) return; s.zone = { ...pt(q), r: Math.round(borne(m.r, 150, 2000, 500)) }; chercherLieux(s); return pousser(s); }
     case 'terrain': { // zone toute prête : contour et lieux connus d'avance, rien à chercher
       const t = Object.hasOwn(TERRAINS, String(m.id)) && TERRAINS[m.id]; if (!hote || s.phase !== 'salon' || !t) return;
-      s.zone = { la: t.la, ln: t.ln, r: t.r, re: t.re, nom: t.nom, conseil: t.conseil, contour: t.contour }; s.lieuxCle = 'terrain'; s.lieux = t.lieux.map(l => ({ ...l })); s.lieuxEtat = 'ok'; s.danger = false; s.surs = []; return pousser(s);
+      s.zone = { la: t.la, ln: t.ln, r: t.r, re: t.re, nom: t.nom, ou: t.ou, conseil: t.conseil, contour: t.contour }; s.lieuxCle = 'terrain'; s.lieux = t.lieux.map(l => ({ ...l })); s.lieuxEtat = 'ok'; s.danger = false; s.surs = []; return pousser(s);
     }
     case 'lieu': { const q = point(m); if (!hote || s.phase !== 'salon' || !s.zone || !q || !dansZone(s, q) || s.lieux.length >= MAX_LIEUX) return; s.lieux.push({ ...pt(q), nom: String(m.nom || '').replace(/[<>\u0000-\u001f]/g, '').trim().slice(0, 40) || `Point ${s.lieux.length + 1}`, main: true }); return pousser(s); }
     case 'lieux': // lus par le téléphone de l'hôte dans son plan

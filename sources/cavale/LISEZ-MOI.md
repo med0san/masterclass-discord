@@ -37,3 +37,7 @@ Radio : bouton casque chez les fugitifs, coupée d'office au départ de la chass
 Tests : `node test/cache.mjs` et `python3 test/cache-ecrans.py`.
 
 **Binôme** : `duo` (salon) ajoute un second prénom sur le même téléphone, pour quelqu’un sans 4G. Le nom affiché devient « Adam & Karim », et il compte pour deux (`pers`). Test : `node test/binome.mjs`.
+
+**Radio** : jusqu’à 5 voix en même temps par camp, une file audio par personne (`talkie.js`). Sur iPhone, le micro reste ouvert (coupé) entre deux appuis, et le moteur audio est recréé si rien ne sort. « Tester » dans le salon rejoue 3 s de sa propre voix. Test : `python3 test/talkie.py`.
+**Flèche** : `boussole.js`, boussole du téléphone, sinon direction de la marche. Test : `python3 test/boussole.py`.
+`reglages.retour` : secondes pour revenir en zone avant l’élimination (30 par défaut).

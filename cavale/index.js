@@ -51,6 +51,7 @@ const estC = p => p.role === 'chasseur' && p.statut === 'libre';
 const fugitifs = s => tous(s).filter(estF);
 const chasseurs = s => tous(s).filter(estC);
 const cc = s => s.reglages.mode === 'cache'; // cache-cache : une planque par fugitif, une photo pour le prendre
+const pers = l => l.reduce((a, p) => a + (p.duo ? 2 : 1), 0); // un binôme joue à deux sur un seul téléphone
 const enJeu = s => s.phase === 'cachette' || s.phase === 'chasse';
 const actif = (s, p, k) => p.fx[k] != null && p.fx[k] > s.T; // attention : s.T est négatif pendant l'avance des fugitifs
 const enDirect = (s, p) => s.phase === 'chasse' && p.expose > s.T;
@@ -70,13 +71,13 @@ function neuf() {
 }
 function creerJoueur(s, secret, nom, ws) {
   const id = crypto.createHash('sha256').update(s.code + secret).digest('hex').slice(0, 8), pris = new Set(tous(s).map(p => p.perso)), k = Object.keys(PERSOS);
-  const p = { id, secret, nom, ws, voeu: 'auto', perso: hasard(k.filter(x => !pris.has(x)).length ? k.filter(x => !pris.has(x)) : k), pos: null, posT: 0, seq: 0, alertes: [], ...neuf() };
+  const p = { id, secret, nom, base: nom, duo: '', ws, voeu: 'auto', perso: hasard(k.filter(x => !pris.has(x)).length ? k.filter(x => !pris.has(x)) : k), pos: null, posT: 0, seq: 0, alertes: [], ...neuf() };
   s.joueurs.set(id, p); if (!s.hote) s.hote = id; return p;
 }
 function supprimerSalon(s, pourquoi) { for (const p of tous(s)) { envoyer(p.ws, { t: 'fin', pourquoi }); if (p.ws) p.ws.close(); } salons.delete(s.code); }
 function nomPropre(s, brut, sauf) {
   const nom = String(brut || '').replace(/[\u0000-\u001f<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, 14) || 'Joueur';
-  const pris = n => tous(s).some(p => p !== sauf && p.nom.toLowerCase() === n.toLowerCase());
+  const pris = n => tous(s).some(p => p !== sauf && p.base.toLowerCase() === n.toLowerCase());
   if (!pris(nom)) return nom; for (let i = 2; ; i++) if (!pris(`${nom} ${i}`)) return `${nom} ${i}`;
 }
 
@@ -105,7 +106,7 @@ function lancer(s) {
   if (!s.zone) return 'Choisis d’abord la zone de jeu.';
   const sans = js.filter(p => !p.pos); if (sans.length) return `GPS pas encore reçu : ${sans.map(p => p.nom).join(', ')}.`;
   if (s.lieuxEtat === 'cherche' && !cc(s)) return 'Recherche des lieux en cours, encore quelques secondes.';
-  const forces = js.filter(p => p.voeu === 'chasseur'), voulu = Math.max(1, Math.min(js.length - 1, R.chasseurs || Math.round(js.length / (cc(s) ? 4.5 : 3.5)) || 1));
+  const forces = js.filter(p => p.voeu === 'chasseur'), voulu = Math.max(1, Math.min(js.length - 1, R.chasseurs || Math.round(pers(js) / (cc(s) ? 4.5 : 3.5)) || 1));
   const roles = new Map(forces.map(p => [p, 'chasseur'])); let n = forces.length;
   for (const p of melanger(js.filter(p => p.voeu === 'auto'))) roles.set(p, n < voulu ? (n++, 'chasseur') : 'fugitif');
   for (const p of js) if (!roles.has(p)) roles.set(p, 'fugitif');
@@ -254,7 +255,7 @@ const TENIR = 45 * S, TENIR_TOT = 90 * S;
 function sortir(s, f) {
   f.statut = 'sorti'; f.sorti = { T: s.T }; f.expose = 0; delete s.vues[f.id]; rompre(s, f); s.contacts = s.contacts.filter(c => c.f !== f.id);
   alerte(f, 'gagne', 'Tu es sorti', 'Ils ne t’auront pas. Suis la fin sur la carte.');
-  dire(s, p => p !== f, 'sortie', `${f.nom} s’est échappé`, `Encore ${fugitifs(s).length} en cavale.`);
+  dire(s, p => p !== f, 'sortie', `${f.nom} s’est échappé`, `Encore ${pers(fugitifs(s))} en cavale.`);
 }
 function tickSorties(s, dt) {
   const x = s.sorties, d = D(s); if (!x) return;
@@ -288,7 +289,7 @@ function attraper(s, f, c, pourquoi, dehors) { // dehors : sorti de la zone ou d
   if (dehors) { f.statut = 'elimine'; alerte(f, 'pris', 'Éliminé', `${pourquoi} Suis la fin sur la carte.`); }
   else if (s.reglages.pris === 'chasseur') { f.role = 'chasseur'; f.recharge = s.T + 2 * MIN; f.ultime = false; alerte(f, 'pris', 'Tu es pris', `${pourquoi ? pourquoi + ' ' : ''}Maintenant tu chasses avec les autres.`); }
   else { f.statut = 'elimine'; alerte(f, 'pris', 'Tu es pris', `${pourquoi ? pourquoi + ' ' : ''}Suis la fin de la chasse sur la carte.`); }
-  const reste = fugitifs(s).length; dire(s, p => p !== f, 'capture', `${f.nom} est ${dehors ? 'éliminé' : 'pris'}`, `${dehors ? pourquoi.replace('Tu es sorti de ta', 'Sorti de sa').replace('Tu es sorti', 'Sorti') + ' ' : ''}${c ? `Par ${c.nom}. ` : ''}${reste ? `Encore ${reste} en cavale.` : ''}`);
+  const reste = pers(fugitifs(s)); dire(s, p => p !== f, 'capture', `${f.nom} ${f.duo ? 'sont' : 'est'} ${dehors ? `éliminé${f.duo ? 's' : ''}` : 'pris'}`, `${dehors ? pourquoi.replace('Tu es sorti de ta', 'Sorti de sa').replace('Tu es sorti', 'Sorti') + ' ' : ''}${c ? `Par ${c.nom}. ` : ''}${reste ? `Encore ${reste} en cavale.` : ''}`);
   if (allie) alerte(allie, 'rate', 'Ton pacte est tombé', `${f.nom} s’est fait prendre.`);
 }
 function tickContacts(s) {
@@ -342,13 +343,13 @@ function annulerPrise(s, p, n) {
   const x = s.prises.find(q => q.n === n), f = x && s.joueurs.get(x.f), c = x && s.joueurs.get(x.c); if (!x || !f || x.juge !== p.id || Date.now() - x.t0 > ANNULER) return;
   s.prises = s.prises.filter(q => q !== x); Object.assign(f, { role: 'fugitif', statut: 'libre', pris: null, ...x.avant, dehorsT: 0, sursis: s.T + 2 * MIN }); if (f.bouge != null) f.bouge = Math.max(f.bouge, s.T + MIN);
   if (c) { c.captures = Math.max(0, c.captures - 1); c.photoT = Date.now() + 56e3; } // une fausse photo coûte 1 min sans appareil
-  dire(s, null, 'objectif', 'Prise annulée', `${p.nom} a refusé la photo : ${f.nom} est de nouveau en cavale.`);
+  dire(s, null, 'objectif', 'Prise annulée', `${p.nom} a refusé la photo : ${f.nom} ${f.duo ? 'sont' : 'est'} de nouveau en cavale.`);
 }
 
 /* ---------------- fin de partie ---------------- */
 function terminer(s, arret) {
   if (s.phase === 'fin') return; const js = tous(s), T = Math.min(D(s), Math.max(0, s.T)), F0 = js.filter(p => p.depart === 'fugitif');
-  const ok = F0.filter(p => p.sorti || (!s.sorties && !p.pris)), gagnant = arret ? null : ok.length && (cc(s) || ok.length * 2 >= F0.length) ? 'fugitifs' : 'chasseurs';
+  const ok = F0.filter(p => p.sorti || (!s.sorties && !p.pris)), gagnant = arret ? null : ok.length && (cc(s) || pers(ok) * 2 >= pers(F0)) ? 'fugitifs' : 'chasseurs';
   Object.assign(s, { phase: 'fin', photo: null, pause: null, contacts: [], objs: [], finT: Date.now() });
   const titres = [], max = (l, f) => l.reduce((a, b) => (f(b) > (a ? f(a) : 0) ? b : a), null), add = (p, ti, tx) => { if (p) titres.push({ id: p.id, perso: p.perso, nom: p.nom, ti, tx }); };
   const a = max(js, p => p.metres); add(a, 'Marathonien', a && `${(a.metres / 1000).toFixed(1).replace('.', ',')} km parcourus`);
@@ -359,10 +360,10 @@ function terminer(s, arret) {
   add(ok.find(p => !p.contacts), 'Fantôme', 'Jamais approché');
   const sort = p => p.depart === 'chasseur' ? 'chasseur' : p.sorti ? 'sorti' : p.pris ? (p.pris.dehors ? 'elimine' : 'pris') : s.sorties ? 'coince' : 'libre';
   const tenu = p => p.sorti ? 1e12 - p.sorti.T : p.pris ? p.pris.T : p.depart === 'fugitif' ? 1e10 : -1;
-  s.fin = { gagnant, T, titres, sortis: ok.length, total: F0.length, mode: s.reglages.mode,
+  s.fin = { gagnant, T, titres, sortis: pers(ok), total: pers(F0), mode: s.reglages.mode,
     rangs: js.sort((x, y) => tenu(y) - tenu(x) || y.captures - x.captures).map(p => ({ id: p.id, nom: p.nom, perso: p.perso, sort: sort(p), T: p.sorti ? p.sorti.T : p.pris ? p.pris.T : T, par: p.pris && p.pris.par ? (s.joueurs.get(p.pris.par) || {}).nom : null, captures: p.captures, metres: Math.round(p.metres), objectifs: p.objectifs,
       gagne: !arret && (p.depart === 'chasseur' ? gagnant === 'chasseurs' : ok.includes(p) || (gagnant === 'fugitifs' && !p.pris && s.reglages.mode === 'classique')) })) };
-  const tx = `${ok.length} sur ${F0.length} ${s.sorties ? 'ont trouvé la sortie' : cc(s) ? 'sont restés cachés jusqu’au bout' : 'ont tenu jusqu’au bout'}.`;
+  const tx = `${pers(ok)} sur ${pers(F0)} ${s.sorties ? 'ont trouvé la sortie' : cc(s) ? 'sont restés cachés jusqu’au bout' : 'ont tenu jusqu’au bout'}.`;
   dire(s, null, 'fin', arret ? 'Partie arrêtée' : gagnant === 'fugitifs' ? 'Les fugitifs gagnent' : 'Les chasseurs gagnent', arret ? 'L’hôte a mis fin à la partie.' : tx);
   s.traces = { t: 'traces', zone: { ...pt(s.zone), r: s.rayon0, contour: s.zone.contour }, D: T, sorties: s.sorties ? s.sorties.l.map(q => ({ L: q.L, ...q.vrai, bonne: q.L === s.sorties.bonne })) : [], j: js.map(p => ({ id: p.id, nom: p.nom, pris: p.pris ? p.pris.T : null, sorti: p.sorti ? p.sorti.T : null, f: p.depart === 'fugitif', p: p.trace })) };
   for (const p of js) envoyer(p.ws, s.traces);
@@ -414,7 +415,7 @@ function battre(s, reel) {
 /* ---------------- ce que chaque joueur a le droit de voir ---------------- */
 function vue(s, p) {
   const o = { code: s.code, phase: s.phase, hote: s.hote, reglages: s.reglages, zone: s.zone, rayon0: s.rayon0, lieuxEtat: s.lieuxEtat, moi: { id: p.id, nom: p.nom, role: p.role, statut: p.statut, perso: p.perso },
-    joueurs: tous(s).map(q => ({ id: q.id, nom: q.nom, perso: q.perso, voeu: q.voeu, role: q.role, statut: q.statut, co: !!q.ws || Date.now() - q.posT < 40e3, gps: !!q.pos, pris: !!q.pris })) };
+    joueurs: tous(s).map(q => ({ id: q.id, nom: q.nom, duo: q.duo || undefined, perso: q.perso, voeu: q.voeu, role: q.role, statut: q.statut, co: !!q.ws || Date.now() - q.posT < 40e3, gps: !!q.pos, pris: !!q.pris })) };
   if (s.phase === 'salon') { o.lieux = p.id === s.hote ? s.lieux : undefined; o.nbLieux = s.lieux.length; o.danger = !!s.danger; if (p.id === s.hote) o.terrains = Object.entries(TERRAINS).filter(([, t]) => !p.pos || dist(p.pos, t) < 6000).map(([id, t]) => ({ id, nom: t.nom })); }
   if (s.phase === 'fin') o.fin = s.fin;
   if (!enJeu(s)) return o;
@@ -498,7 +499,8 @@ function agir(s, p, m) {
   const hote = s.hote === p.id, jeu = enJeu(s), chasse = s.phase === 'chasse' && !s.pause, libre = p.statut === 'libre', autre = m.id != null ? s.joueurs.get(String(m.id)) : null;
   switch (m.t) {
     case 'pos': return recevoirPos(s, p, m);
-    case 'nom': if (s.phase === 'salon') { p.nom = nomPropre(s, m.nom, p); pousser(s); } return;
+    case 'nom': if (s.phase === 'salon') { p.base = nomPropre(s, m.nom, p); p.nom = p.duo ? `${p.base} & ${p.duo}` : p.base; pousser(s); } return;
+    case 'duo': if (s.phase === 'salon') { const d = String(m.nom || '').replace(/[\u0000-\u001f<>&]/g, '').replace(/\s+/g, ' ').trim().slice(0, 14); p.duo = d; p.nom = d ? `${p.base} & ${d}` : p.base; pousser(s); } return;
     case 'perso': if (s.phase === 'salon' && PERSOS[m.v]) { p.perso = m.v; pousser(s); } return;
     case 'voeu': if (s.phase === 'salon' && autre && (hote || autre === p) && ['auto', 'chasseur', 'fugitif'].includes(m.v)) { autre.voeu = m.v; pousser(s); } return;
     case 'hasard': if (hote && s.phase === 'salon') { for (const q of tous(s)) q.voeu = 'auto'; pousser(s); } return;
@@ -630,7 +632,7 @@ function surSocket(ws, ip) {
       if (m.t !== 'rejoindre') return; if (tropEssais(ip)) return non('essais');
       const n = salons.get(String(m.code)); if (!n) { rate(ip); return non('inconnu'); }
       const deja = trouver(n, m.secret); if (deja) return entrer(n, deja);
-      const nom = String(m.nom || '').trim().toLowerCase(), absent = nom && tous(n).find(q => q.nom.toLowerCase() === nom && !q.ws && now - q.posT > 10e3); if (absent) { absent.secret = m.secret; return entrer(n, absent); } // même prénom, ancien téléphone déconnecté
+      const nom = String(m.nom || '').trim().toLowerCase(), absent = nom && tous(n).find(q => q.base.toLowerCase() === nom && !q.ws && now - q.posT > 10e3); if (absent) { absent.secret = m.secret; return entrer(n, absent); } // même prénom, ancien téléphone déconnecté
       if (n.phase !== 'salon') { rate(ip); return non('commence'); } if (n.joueurs.size >= MAX_JOUEURS) return non('complet');
       const j = creerJoueur(n, m.secret, nomPropre(n, m.nom), ws); if (PERSOS[m.perso]) j.perso = m.perso; return entrer(n, j);
     }

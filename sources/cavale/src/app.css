@@ -148,3 +148,5 @@ dialog{border:0;padding:0;margin:auto auto 0;width:100%;max-width:560px;max-heig
 #zoneBtns{flex-wrap:wrap}#zoneBtns .terrain{flex:1 0 100%}#barreSalon>.terrain{margin-bottom:11px}
 .btn.qui{justify-content:flex-start;gap:12px}#touches .btn .i3d{margin-right:8px}.rangs .elimine em{color:#ff6f86}
 .radioB{position:relative;height:60px;align-content:center;gap:1px}.radioB small{font:700 11px/1 Texte,sans-serif;color:#fff}.radioB .barre{display:none}.radioB.coupee{background:linear-gradient(#e0344f,#a81c39)}.radioB.coupee .barre{display:block}.radioB[hidden]{display:none}.act.coupee .i3d{filter:grayscale(1) opacity(.55)}
+.duo:not(.act){display:flex;align-items:center;gap:10px;margin:13px 0;padding:9px 9px 9px 15px;background:#2c1a78e6;border:3px solid var(--trait);border-radius:18px}.duo:not(.act) span{flex:1;min-width:0;font-weight:700;font-size:16px;line-height:1.2}.duo:not(.act) .btn{width:auto;flex:none;min-height:46px;font-size:15px;padding-inline:14px}
+.camp li span{white-space:normal;overflow-wrap:anywhere;text-align:center}

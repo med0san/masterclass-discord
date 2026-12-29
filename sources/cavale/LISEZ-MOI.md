@@ -35,3 +35,5 @@ Les canaux et les rivières comptent comme les voies ferrées : le jeu ne place 
 Dans tous les modes, un fugitif hors zone (ou hors planque) est éliminé après 10 s, avec un délai de 3 min si c'est la zone qui a rétréci.
 Radio : bouton casque chez les fugitifs, coupée d'office au départ de la chasse en cache-cache.
 Tests : `node test/cache.mjs` et `python3 test/cache-ecrans.py`.
+
+**Binôme** : `duo` (salon) ajoute un second prénom sur le même téléphone, pour quelqu’un sans 4G. Le nom affiché devient « Adam & Karim », et il compte pour deux (`pers`). Test : `node test/binome.mjs`.

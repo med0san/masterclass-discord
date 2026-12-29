@@ -25,3 +25,7 @@ Un déploiement coupe les parties en cours : regarder `https://maths.zetsu.fr/ca
 ## Images 3D
 
 Les scripts Blender sont dans `3d/` (`pip install bpy`). `lot.py` rend les personnages, `rue_final.py` la rue, `cle.py` l'affiche, `icones3d.py` les icônes, `exporter.py` convertit tout dans `cavale/public/img`. Voitures, banc, poubelle et bouche à incendie : KayKit City Builder Bits (CC0). Police : Bungee (OFL).
+
+## Terrains tout prêts
+`cavale/terrains.js` : un contour exact (au lieu d'un cercle) et des lieux de jeu choisis à l'avance. L'hôte voit le bouton « Terrain : … » s'il est à moins de 6 km. La Poudrerie = la partie du parc au sud du canal. `re` est le rayon d'un cercle de même surface : il règle la taille des halos et des relevés. Test : `TERRAIN=poudrerie node test/partie.mjs` et `python3 test/terrain.py`.
+Les canaux et les rivières comptent comme les voies ferrées : le jeu ne place rien de l'autre côté.

@@ -19,7 +19,7 @@ const INTERDIT = t => /^(private|no|customers|permit)$/.test(t.access || '') || 
 
 async function autour(z) {
   const a = `(around:${Math.round(z.r * .9)},${z.la},${z.ln})`;
-  const q = `[out:json][timeout:20];(nwr${a}[leisure~"^(park|playground|garden|pitch|fitness_station|picnic_table)$"];nwr${a}[amenity~"^(fountain|drinking_water|shelter|library|townhall|community_centre|theatre|cinema)$"];node${a}[amenity~"^(bench|post_box)$"];node${a}[highway=bus_stop];nwr${a}[tourism~"^(artwork|picnic_site|information)$"];nwr${a}[historic];nwr${a}[place=square];);out center 300;(way${a}[highway~"^(motorway|trunk)$"][tunnel!=yes];way${a}[railway=rail][tunnel!=yes];);out geom 400;`;
+  const q = `[out:json][timeout:20];(nwr${a}[leisure~"^(park|playground|garden|pitch|fitness_station|picnic_table)$"];nwr${a}[amenity~"^(fountain|drinking_water|shelter|library|townhall|community_centre|theatre|cinema)$"];node${a}[amenity~"^(bench|post_box)$"];node${a}[highway=bus_stop];nwr${a}[tourism~"^(artwork|picnic_site|information)$"];nwr${a}[historic];nwr${a}[place=square];);out center 300;(way${a}[highway~"^(motorway|trunk)$"][tunnel!=yes];way${a}[railway=rail][tunnel!=yes];way${a}[waterway~"^(canal|river)$"][tunnel!=yes];);out geom 400;`;
   let derniere;
   for (const url of SERVEURS) {
     try {
@@ -30,7 +30,7 @@ async function autour(z) {
   }
   throw derniere;
 }
-/* Une voie rapide ou ferrée coupe la zone ? On ne garde que les lieux du même côté que le centre, pour que le jeu n'invite jamais à la traverser. */
+/* Une voie rapide, une voie ferrée, un canal ou une rivière coupe la zone ? On ne garde que les lieux du même côté que le centre, pour que le jeu n'invite jamais à la traverser. */
 const plan = (z, p) => [(p.lon ?? p.ln) * 111320 * Math.cos(z.la * Math.PI / 180) - z.ln * 111320 * Math.cos(z.la * Math.PI / 180), ((p.lat ?? p.la) - z.la) * 111320];
 function croise(a, b, c, d) { const o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])); return o(a, b, c) !== o(a, b, d) && o(c, d, a) !== o(c, d, b); }
 function ecart(p, a, b) { const x = b[0] - a[0], y = b[1] - a[1], l = x * x + y * y, t = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * x + (p[1] - a[1]) * y) / l)) : 0; return Math.hypot(p[0] - a[0] - t * x, p[1] - a[1] - t * y); }

@@ -1,8 +1,8 @@
 /* Une partie complète avec 12 téléphones simulés, en accéléré, contre le vrai moteur de jeu.
-   node test/partie.mjs      (V=25 vitesse, MODE=pacte, PRIS=elimine, BAVARD=1) */
+   node test/partie.mjs      (V=25 vitesse, MODE=pacte, PRIS=elimine, TERRAIN=poudrerie, BAVARD=1) */
 import { createRequire } from 'module'; import http from 'http'; import WebSocket from 'ws';
 const V = +(process.env.V || 25); process.env.CAVALE_VITESSE = V; process.env.CAVALE_OVERPASS = 'http://127.0.0.1:9099/';
-const RAD = Math.PI / 180, C0 = { la: 48.957, ln: 2.541 };
+const RAD = Math.PI / 180, TER = process.env.TERRAIN, C0 = TER ? { la: 48.93831, ln: 2.55765 } : { la: 48.957, ln: 2.541 };
 const dep = (p, x, y) => ({ la: p.la + y / 111320, ln: p.ln + x / (111320 * Math.cos(p.la * RAD)) }), d = (a, b) => Math.hypot((b.ln - a.ln) * 111320 * Math.cos(a.la * RAD), (b.la - a.la) * 111320);
 const TAGS = [{ amenity: 'fountain' }, { leisure: 'playground' }, { leisure: 'park', name: 'Parc de la Noue' }, { tourism: 'artwork' }, { amenity: 'bench' }, { place: 'square' }];
 const elements = Array.from({ length: 34 }, (_, i) => { const r = 70 + 430 * Math.sqrt((i + 1) / 34), p = dep(C0, r * Math.cos(i * 2.4), r * Math.sin(i * 2.4)); return { type: 'node', id: i, lat: p.la, lon: p.ln, tags: TAGS[i % 6] }; });
@@ -12,6 +12,7 @@ jeu.attach(srv, '/cavale'); await new Promise(r => srv.listen(8091, r));
 
 const attendre = ms => new Promise(r => setTimeout(r, ms)), NOMS = ['Med', 'Yanis', 'Lina', 'Adam', 'Sofia', 'Rayan', 'Inès', 'Kylian', 'Nour', 'Hugo', 'Sarah', 'Théo'];
 const errs = [], fuites = [], compte = {}, noter = t => { t = t.replace(new RegExp(NOMS.join('|'), 'g'), '*'); compte[t] = (compte[t] || 0) + 1; }; let code;
+const { dedans } = createRequire(import.meta.url)('../../../cavale/terrains'), auHasard = z => { for (;;) { const p = dep(z, (Math.random() - .5) * z.r * 2, (Math.random() - .5) * z.r * 2); if (d(p, z) < z.r && dedans(z.contour, p)) return p; } };
 class Joueur {
   constructor(nom, i) { this.nom = nom; this.i = i; this.p = dep(C0, i * 3, 0); this.secret = 'secret-de-test-' + String(i).padStart(4, '0'); this.direct = 0; this.voix = 0; }
   dis(o) { this.ws.send(JSON.stringify({ secret: this.secret, nom: this.nom, ...o })); }
@@ -27,7 +28,7 @@ class Joueur {
     const e = this.e; if (!e || e.moi.statut !== 'libre') return; const z = e.zone, f = e.moi.role === 'fugitif'; let but = this.but;
     if (f) { const o = (e.objs || []).slice().sort((a, b) => a.d - b.d)[this.i % 2], s = (e.sorties || [])[this.i % (e.sorties || [1]).length]; if (s) but = s.vrai || s; else if (o && Date.now() > (this.t || 0)) { but = o; this.t = Date.now() + 4000; } }
     else { const role = id => (e.joueurs.find(j => j.id === id) || {}).role, c = [...(e.carte || []).filter(q => role(q.id) === 'fugitif'), ...(e.cercles || [])].sort((a, b) => d(this.p, a) - d(this.p, b))[this.i % 2]; if (e.seme != null) but = dep(C0, 220 * Math.sin(this.i), 220 * Math.cos(this.i)); else if (c) but = c; }
-    if (!but || d(this.p, but) < (f && e.sorties ? 0 : 6)) but = dep(z, (Math.random() - .5) * z.r * 1.1, (Math.random() - .5) * z.r * 1.1);
+    if (!but || d(this.p, but) < (f && e.sorties ? 0 : 6)) but = TER ? auHasard(z) : dep(z, (Math.random() - .5) * z.r * 1.1, (Math.random() - .5) * z.r * 1.1);
     this.but = but; const D = d(this.p, but), v = Math.min(D, (f ? 1.9 : 2.2) * V * dt); if (D > .5) this.p = { la: this.p.la + (but.la - this.p.la) * v / D, ln: this.p.ln + (but.ln - this.p.ln) * v / D };
     this.dis({ t: 'pos', ...this.p, ac: 6 }); if (e.phase !== 'chasse') return; const h = p => Math.random() < p;
     const o = (e.objs || []).find(o => o.ici); if (o && !e.puni && !this.occ) { this.occ = 1; this.dis({ t: 'objDebut', o: o.id }); setTimeout(() => { this.occ = 0; }, 4200); }
@@ -38,7 +39,7 @@ class Joueur {
   }
 }
 const tous = NOMS.map((n, i) => new Joueur(n, i)), h = tous[0]; await h.entrer(true); for (const j of tous.slice(1)) await j.entrer(); for (const j of tous) j.dis({ t: 'pos', ...j.p, ac: 6 });
-h.dis({ t: 'zone', ...C0, r: 550 }); await attendre(400); console.log('salon', code, h.e.joueurs.length, 'joueurs,', h.e.nbLieux, 'lieux', h.e.lieuxEtat);
+h.dis(TER ? { t: 'terrain', id: TER } : { t: 'zone', ...C0, r: 550 }); await attendre(400); console.log('salon', code, h.e.joueurs.length, 'joueurs,', h.e.nbLieux, 'lieux', h.e.lieuxEtat);
 h.dis({ t: 'reglages', r: { duree: 30, cachette: 1, mode: process.env.MODE || 'classique', pris: process.env.PRIS || 'chasseur' } }); await attendre(80); h.dis({ t: 'lancer' }); await attendre(150);
 { const l = jeu._salons.get(code).lieux.map(l => (l.la - C0.la) * 111320); console.log('voie rapide au nord à 300 m : danger', h.e.danger, 'lieu le plus au nord', Math.round(Math.max(...l)), 'm'); } console.log('phase', h.e.phase, 'chasseurs', h.e.joueurs.filter(j => j.role === 'chasseur').map(j => j.nom).join()); if (h.e.phase !== 'cachette') { console.log(compte); process.exit(1); }
 let der = Date.now(), coupe = false; const t0 = der;
@@ -48,4 +49,4 @@ while (h.e.phase !== 'fin' && Date.now() - t0 < 160e3) {
 }
 const f = h.e.fin; console.log('\nFIN', f && f.gagnant, f && `${f.sortis}/${f.total}`, 'à', f && Math.round(f.T / 60000) + ' min'); if (f) { console.log(f.rangs.map(r => `${r.nom} ${r.sort} cap${r.captures} obj${r.objectifs} ${r.metres}m`).join(' | ')); console.log(f.titres.map(t => `${t.ti}: ${t.nom} (${t.tx})`).join(' | ')); }
 console.log('\nalertes', compte); console.log('traces', h.traces && h.traces.j.length, h.traces && JSON.stringify(h.traces).length + ' octets'); console.log('adversaires vus en direct', tous.reduce((a, j) => a + j.direct, 0), 'fuites', fuites.length, fuites.slice(0, 5), 'voix', tous.reduce((a, j) => a + j.voix, 0), 'refus', errs);
-h.dis({ t: 'rejouer' }); await attendre(200); console.log('rejouer', h.e.phase, h.e.zone.r); process.exit(0);
+h.dis({ t: 'rejouer' }); await attendre(200); console.log('rejouer', h.e.phase, h.e.zone.r); if (TER) { const s = h.traces; console.log('sorties dans le parc', s.sorties.every(q => dedans(h.e.zone.contour, q)), 'contour rendu', !!s.zone.contour); } process.exit(0);

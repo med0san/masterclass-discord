@@ -17,9 +17,9 @@ const MAX_SALONS = 200, MAX_JOUEURS = 30, MAX_LIEUX = 90;
 const S = 1000, MIN = 60 * S;
 const CONTACT = 40, CONTACT_FIN = 60, RECUL = 80;            // mètres
 const SIGNAL_PERDU = 75 * S, FRAIS = 30 * S;                 // sans nouvelles du GPS (temps réel)
-const HORS_GRACE = 15 * S, HORS_MAX = 90 * S;                // hors zone : visible après 15 s, pris après 90 s cumulées
+const HORS_GRACE = 15 * S, HORS_MAX = 10 * S;                // hors zone : un chasseur est visible après 15 s, un fugitif est éliminé après 10 s
 const INTROUVABLE = 90 * S;
-const DEFAUT = { mode: 'classique', duree: 30, cachette: 5, intervalle: 4, chasseurs: 0, pris: 'chasseur', objectifs: true, photo: true, sorties: true, retrecit: true };
+const DEFAUT = { mode: 'cache', duree: 30, cachette: 5, intervalle: 3, chasseurs: 0, pris: 'chasseur', planque: 50, objectifs: true, photo: true, sorties: true, retrecit: true };
 
 const salons = new Map();
 const rnd = (a, b) => a + Math.random() * (b - a);
@@ -50,6 +50,7 @@ const estF = p => p.role === 'fugitif' && p.statut === 'libre';
 const estC = p => p.role === 'chasseur' && p.statut === 'libre';
 const fugitifs = s => tous(s).filter(estF);
 const chasseurs = s => tous(s).filter(estC);
+const cc = s => s.reglages.mode === 'cache'; // cache-cache : une planque par fugitif, une photo pour le prendre
 const enJeu = s => s.phase === 'cachette' || s.phase === 'chasse';
 const actif = (s, p, k) => p.fx[k] != null && p.fx[k] > s.T; // attention : s.T est négatif pendant l'avance des fugitifs
 const enDirect = (s, p) => s.phase === 'chasse' && p.expose > s.T;
@@ -65,7 +66,7 @@ function creerSalon() {
 /* tout ce qui repart de zéro à chaque partie */
 function neuf() {
   return { statut: 'libre', role: null, depart: null, pris: null, sorti: null, expose: -1e12, exposePour: '', dehorsT: 0, dehorsTotal: 0, fx: {}, recharge: 0, ultime: true, large: false, ailleurs: false, express: false, eclair: false, griffe: false, cible: null,
-    seme: null, codeCap: '', essaisCode: 0, bloqueCode: 0, contacts: 0, metres: 0, captures: 0, trahisons: 0, objectifs: 0, pacte: null, pacteT: 0, propos: null, demande: null, refusT: 0, trace: [], perdu: false, obj: null, puni: -1e12, tenu: 0, tente: null, photoT: 0, aTente: false, besoin: 45 * S };
+    seme: null, codeCap: '', essaisCode: 0, bloqueCode: 0, contacts: 0, metres: 0, captures: 0, trahisons: 0, objectifs: 0, pacte: null, pacteT: 0, propos: null, demande: null, refusT: 0, trace: [], perdu: false, obj: null, puni: -1e12, tenu: 0, tente: null, photoT: 0, aTente: false, planque: null, bouge: null, bouges: 1, proche: false, dehorsR: 0, sursis: 0, prise: null, besoin: 45 * S };
 }
 function creerJoueur(s, secret, nom, ws) {
   const id = crypto.createHash('sha256').update(s.code + secret).digest('hex').slice(0, 8), pris = new Set(tous(s).map(p => p.perso)), k = Object.keys(PERSOS);
@@ -103,21 +104,21 @@ function lancer(s) {
   if (js.length < 2) return 'Il faut être au moins 2.';
   if (!s.zone) return 'Choisis d’abord la zone de jeu.';
   const sans = js.filter(p => !p.pos); if (sans.length) return `GPS pas encore reçu : ${sans.map(p => p.nom).join(', ')}.`;
-  if (s.lieuxEtat === 'cherche') return 'Recherche des lieux en cours, encore quelques secondes.';
-  const forces = js.filter(p => p.voeu === 'chasseur'), voulu = Math.max(1, Math.min(js.length - 1, R.chasseurs || Math.round(js.length / 3.5) || 1));
+  if (s.lieuxEtat === 'cherche' && !cc(s)) return 'Recherche des lieux en cours, encore quelques secondes.';
+  const forces = js.filter(p => p.voeu === 'chasseur'), voulu = Math.max(1, Math.min(js.length - 1, R.chasseurs || Math.round(js.length / (cc(s) ? 4.5 : 3.5)) || 1));
   const roles = new Map(forces.map(p => [p, 'chasseur'])); let n = forces.length;
   for (const p of melanger(js.filter(p => p.voeu === 'auto'))) roles.set(p, n < voulu ? (n++, 'chasseur') : 'fugitif');
   for (const p of js) if (!roles.has(p)) roles.set(p, 'fugitif');
   const nb = [...roles.values()].filter(r => r === 'chasseur').length;
   if (!nb || nb === js.length) return 'Il faut au moins un chasseur et un fugitif : change les camps.';
 
-  Object.assign(s, { phase: 'cachette', T: -R.cachette * MIN, vues: {}, fx: {}, marques: [], contacts: [], objs: [], objN: 0, objT: MIN, leurres: [], lampes: [], indices: [], canal: {}, halo: 1, precis: 0, panne: false, releveT: 2 * MIN, rayon0: s.zone.r, ech: s.zone.re || s.zone.r, cran: 0, fin: null, pause: null, photo: null, photoN: 0, sorties: null, debut: Date.now() });
+  Object.assign(s, { phase: 'cachette', T: -R.cachette * MIN, vues: {}, fx: {}, marques: [], contacts: [], objs: [], objN: 0, objT: MIN, leurres: [], lampes: [], indices: [], canal: {}, halo: 1, precis: 0, panne: false, releveT: 2 * MIN, rayon0: s.zone.r, ech: s.zone.re || s.zone.r, cran: 0, fin: null, pause: null, photo: null, photoN: 0, sorties: null, prises: [], releves: 0, debut: Date.now() });
   for (const p of js) {
     Object.assign(p, neuf()); p.role = p.depart = roles.get(p); p.recharge = MIN; p.codeCap = String(crypto.randomInt(100, 1000));
-    if (p.role === 'fugitif') alerte(p, 'depart', 'Tu es fugitif', `Tu as ${R.cachette} min pour disparaître. ${s.zone.conseil || 'Reste dans la zone.'}`);
+    if (p.role === 'fugitif') alerte(p, 'depart', 'Tu es fugitif', cc(s) ? `Tu as ${R.cachette} min pour te cacher, puis appuie sur « Je me planque ici ». ${s.zone.conseil || ''}` : `Tu as ${R.cachette} min pour disparaître. ${s.zone.conseil || 'Reste dans la zone.'}`);
     else alerte(p, 'depart', 'Tu es chasseur', `Laisse-leur ${R.cachette} min d’avance.${s.zone.conseil ? ' ' + s.zone.conseil : ''}`);
   }
-  if (R.sorties) { // trois sorties possibles, une seule vraie, toutes dans la zone finale
+  if (R.sorties && !cc(s)) { // trois sorties possibles, une seule vraie, toutes dans la zone finale
     const cand = melanger(lieuxDans(s, R.retrecit ? .5 : .8)), l = [];
     for (const ecart of [.45, .3, .18]) { for (const x of cand) if (l.length < 3 && l.every(y => dist(x, y) > s.ech * ecart)) l.push(x); if (l.length === 3) break; }
     if (l.length === 3) { const r = Math.round(serre(s.ech * .16, 60, 130)); s.sorties = { r, bonne: hasard(['A', 'B', 'C']), etapeF: 0, etapeC: 0, l: l.map((x, i) => ({ L: 'ABC'[i], nom: x.nom, vrai: pt(x), ...pt(autourDe(x, r * .6)) })) }; s.sorties.elim = hasard(['A', 'B', 'C'].filter(L => L !== s.sorties.bonne)); }
@@ -135,20 +136,22 @@ function rayonHalo(s, f) {
   return r;
 }
 function exposer(s, p, ms, pour) { if (actif(s, p, 'alibi') || introuvable(s, p)) return false; p.expose = Math.max(p.expose, s.T + ms); p.exposePour = pour; return true; }
+/* cache-cache : le relevé montre un cercle autour de la planque, plus petit à chaque fois */
+const rayonPlanque = s => { const q = s.reglages.planque; return Math.round(Math.max(q + 10, Math.max(serre(s.ech * .34, 120, 260), q * 1.6) * .86 ** s.releves)); };
 function releve(s, opt = {}) {
-  const libres = fugitifs(s).filter(p => p.pos), R = serre(s.ech * .16, 50, 150); let vus = 0; const precis = opt.precis || s.precis > 0;
+  const libres = fugitifs(s).filter(p => p.pos), R = cc(s) ? rayonPlanque(s) : serre(s.ech * .16, 50, 150); let vus = 0; const precis = opt.precis || s.precis > 0;
   for (const p of libres) {
     if (introuvable(s, p)) { delete s.vues[p.id]; if (!opt.doux) alerte(p, 'ok', 'Relevé raté', 'Tu es introuvable, rien n’est parti.'); continue; }
-    let c = p.pos, r = precis ? 20 : R;
+    const base = cc(s) && p.planque && !precis ? p.planque : p.pos, jeuC = base === p.planque ? Math.max(4, R - p.planque.r) : null; let c = base, r = precis ? 20 : R;
     if (!opt.doux) {
-      if (p.ailleurs) { p.ailleurs = false; for (let i = 0; i < 12; i++) { c = deplace(p.pos, rnd(2.2, 4) * R, rnd(0, 6.283)); if (dansZone(s, c)) break; } alerte(p, 'ok', 'Déménagement réussi', 'Ton cercle s’est affiché ailleurs.'); }
+      if (p.ailleurs) { p.ailleurs = false; for (let i = 0; i < 12; i++) { c = deplace(p.pos, (cc(s) ? rnd(1.6, 2.6) : rnd(2.2, 4)) * R, rnd(0, 6.283)); if (dansZone(s, c)) break; } alerte(p, 'ok', 'Déménagement réussi', 'Ton cercle s’est affiché ailleurs.'); }
       else if (p.large) { p.large = false; r *= 2; }
     }
-    s.vues[p.id] = { ...pt(precis && c === p.pos ? c : autourDe(c, r * .8)), r: Math.round(r), T: s.T, k: 'releve' }; vus++;
+    s.vues[p.id] = { ...pt(precis && c === p.pos ? c : autourDe(c, jeuC != null && c === base ? jeuC : r * .8)), r: Math.round(r), T: s.T, k: 'releve' }; vus++;
   }
-  if (!opt.precis && s.precis > 0) s.precis--;
-  dire(s, estC, 'releve', opt.titre || 'Relevé reçu', vus ? `${pluriel(vus, 'cercle')} sur la carte. Ils sont dedans, pas forcément au centre.` : 'Aucun fugitif trouvé.');
-  dire(s, estF, 'releve', opt.titreF || 'Relevé parti', 'Les chasseurs viennent de recevoir un cercle autour de toi. Bouge.');
+  if (!opt.precis && s.precis > 0) s.precis--; if (!opt.doux) s.releves++;
+  dire(s, estC, 'releve', opt.titre || 'Relevé reçu', !vus ? 'Aucun fugitif trouvé.' : cc(s) && !precis ? `${pluriel(vus, 'cercle')} de ${R} m à fouiller. Ils sont dedans, pas forcément au centre.` : `${pluriel(vus, 'cercle')} sur la carte. Ils sont dedans, pas forcément au centre.`);
+  dire(s, estF, 'releve', opt.titreF || 'Relevé parti', cc(s) ? (precis ? 'Les chasseurs viennent de voir où tu es.' : `Les chasseurs fouillent un cercle de ${R} m autour de toi.`) : 'Les chasseurs viennent de recevoir un cercle autour de toi. Bouge.');
 }
 const plusProche = (s, c) => fugitifs(s).filter(f => f.pos && c.pos && !introuvable(s, f)).sort((a, b) => dist(a.pos, c.pos) - dist(b.pos, c.pos))[0];
 function ancienne(s, f, ms) { let q = null; for (const t of f.trace) if (t[0] <= s.T - ms) q = t; q = q || f.trace[0]; return q ? { la: q[1], ln: q[2] } : f.pos; }
@@ -157,7 +160,7 @@ function ancienne(s, f, ms) { let q = null; for (const t of f.trace) if (t[0] <=
 const F = {
   concierge: { p: (s, p) => { p.fx.judas = s.T + 12 * S; }, u: (s, p) => { p.fx.rideaux = s.T + 90 * S; } },
   facteur: { p: (s, p) => { p.large = true; }, u: (s, p) => { p.ailleurs = true; } },
-  livreur: { p: (s, p) => { if (!p.pos) return 'Position inconnue.'; s.leurres.push({ ...pt(p.pos), fin: s.T + 2 * MIN }); }, u: (s, p) => { p.eclair = true; } },
+  livreur: { p: (s, p) => { if (!p.pos) return 'Position inconnue.'; s.leurres.push({ ...pt(p.pos), fin: s.T + 2 * MIN }); }, u: (s, p) => { if (cc(s)) p.bouges++; else p.eclair = true; } },
   electricien: { p: (s, p) => { p.fx.courtjus = s.T + 45 * S; }, u: s => { s.panne = true; dire(s, estF, 'ok', 'Panne de secteur', 'Le prochain relevé est annulé.'); } },
   chat: { p: (s, p) => { p.fx.feutre = s.T + MIN; }, u: (s, p) => { cacher(s, p, INTROUVABLE); } },
   mamie: { p: (s, p) => { p.expose = 0; p.fx.alibi = s.T + MIN; }, u: (s, p) => { for (const f of fugitifs(s)) if (f === p || (f.pos && p.pos && dist(f.pos, p.pos) < 60)) { cacher(s, f, MIN); if (f !== p) alerte(f, 'ok', 'Goûter chez Mamie', `Grâce à ${p.nom}, tu es introuvable pendant 1 min.`); } } }
@@ -165,9 +168,9 @@ const F = {
 const C = {
   concierge: { p: (s, p) => { const n = fugitifs(s).filter(f => f.pos && dist(f.pos, p.pos) < 200 && !introuvable(s, f)).length; alerte(p, 'ok', n ? `${pluriel(n, 'fugitif')} tout près` : 'Personne par ici', 'À moins de 200 m de toi.'); }, u: s => releve(s, { precis: true, doux: true, titre: 'Tour des étages', titreF: 'La Concierge a fait le tour' }) },
   facteur: { p: (s, p) => { const f = plusProche(s, p); if (!f) return 'Aucun fugitif à trouver.'; s.vues['t' + f.id] = { ...pt(ancienne(s, f, MIN)), r: 20, T: s.T, k: 'trace', nom: f.nom }; dire(s, estC, 'ok', 'Avis de passage', `${f.nom} était là il y a 1 min.`); }, u: (s, p) => { const f = plusProche(s, p); if (!f || !exposer(s, f, 20 * S, 'Recommandé du Facteur')) return 'Aucun fugitif à trouver.'; alerte(f, 'danger', 'Recommandé du Facteur', 'Ta position est en direct pendant 20 s.'); dire(s, estC, 'releve', `${f.nom} en direct`, 'Pendant 20 s.'); } },
-  livreur: { p: (s, p) => { const f = plusProche(s, p); if (!f) return 'Aucun fugitif à trouver.'; p.cible = { id: f.id, fin: s.T + 12 * S }; }, u: (s, p) => { p.express = true; p.seme = null; } },
+  livreur: { p: (s, p) => { const f = plusProche(s, p); if (!f) return 'Aucun fugitif à trouver.'; p.cible = { id: f.id, fin: s.T + 12 * S }; }, u: (s, p) => { if (cc(s)) { const f = plusProche(s, p); if (!f) return 'Aucun fugitif à trouver.'; p.cible = { id: f.id, fin: s.T + 45 * S }; } else { p.express = true; p.seme = null; } } },
   electricien: { p: (s, p) => { s.lampes.push({ ...pt(p.pos), r: 100, fin: s.T + 3 * MIN, vus: new Set(), nom: p.nom }); }, u: s => { s.fx.survolt = s.T + 2 * MIN; dire(s, estF, 'danger', 'Survoltage', 'Vos halos sont plus grands pendant 2 min.'); dire(s, estC, 'ok', 'Survoltage', 'Vous sentez les fugitifs de plus loin pendant 2 min.'); } },
-  chat: { p: (s, p) => { p.fx.moustaches = s.T + MIN; }, u: (s, p) => { p.griffe = true; } },
+  chat: { p: (s, p) => { p.fx.moustaches = s.T + MIN; }, u: (s, p) => { if (cc(s)) p.fx.moustaches = s.T + 4 * MIN; else p.griffe = true; } },
   mamie: { p: (s, p) => { let n = 0; for (const f of fugitifs(s)) if (f.pos && dist(f.pos, p.pos) < 150 && exposer(s, f, 8 * S, 'Mamie a crié au voleur')) { n++; alerte(f, 'danger', 'Au voleur !', 'Ta position est en direct pendant 8 s.'); } alerte(p, 'ok', n ? `${pluriel(n, 'fugitif')} repéré${n > 1 ? 's' : ''}` : 'Personne à moins de 150 m', ''); }, u: s => { s.precis = 2; dire(s, estC, 'ok', 'Voisins vigilants', 'Les deux prochains relevés sont précis.'); } }
 };
 function cacher(s, f, ms) { f.fx.introuvable = Math.max(f.fx.introuvable || 0, s.T + ms); f.expose = 0; delete s.vues[f.id]; for (const c of s.contacts.filter(c => c.f === f.id)) { const h = s.joueurs.get(c.c); if (h) alerte(h, 'rate', `${f.nom} a disparu`, 'Tu ne le détectes plus.'); } s.contacts = s.contacts.filter(c => c.f !== f.id); f.demande = null; }
@@ -179,7 +182,7 @@ function pouvoir(s, p, gros) {
   const camp = p.role === 'chasseur' ? 'C' : 'F', def = PERSOS[p.perso][camp], err = (camp === 'C' ? C : F)[p.perso][gros ? 'u' : 'p'](s, p);
   if (err) return info(p, err);
   if (gros) p.ultime = false; else p.recharge = s.T + def.p[1] * MIN;
-  alerte(p, 'ok', gros ? def.u[0] : def.p[0], gros ? def.u[1] : def.p[2]);
+  const u = (cc(s) && def.uc) || def.u; alerte(p, 'ok', gros ? u[0] : def.p[0], gros ? u[1] : def.p[2]);
 }
 
 /* ---------------- objectifs ---------------- */
@@ -277,14 +280,15 @@ function tickSorties(s, dt) {
 
 /* ---------------- captures ---------------- */
 function rompre(s, p) { if (!p.pacte) return; const q = s.joueurs.get(p.pacte); p.pacte = null; if (q && q.pacte === p.id) { q.pacte = null; return q; } }
-function attraper(s, f, c, pourquoi) {
+function attraper(s, f, c, pourquoi, dehors) { // dehors : sorti de la zone ou de sa planque, éliminé pour de bon
   if (!estF(f)) return; const allie = rompre(s, f);
-  Object.assign(f, { pris: { T: s.T, par: c ? c.id : null }, demande: null, propos: null, expose: 0, tenu: 0, tente: null, obj: null, fx: {}, seme: null });
+  Object.assign(f, { pris: { T: s.T, par: c ? c.id : null, dehors: !!dehors }, planque: null, bouge: null, dehorsT: 0, demande: null, propos: null, expose: 0, tenu: 0, tente: null, obj: null, fx: {}, seme: null });
   delete s.vues[f.id]; delete s.vues['t' + f.id]; s.contacts = s.contacts.filter(x => x.f !== f.id); for (const p of tous(s)) if (p.propos === f.id) p.propos = null;
   envoyer(f.ws, { t: 'jeuStop' }); if (c) c.captures++;
-  if (s.reglages.pris === 'chasseur') { f.role = 'chasseur'; f.recharge = s.T + 2 * MIN; f.ultime = false; alerte(f, 'pris', 'Tu es pris', `${pourquoi ? pourquoi + ' ' : ''}Maintenant tu chasses avec les autres.`); }
+  if (dehors) { f.statut = 'elimine'; alerte(f, 'pris', 'Éliminé', `${pourquoi} Suis la fin sur la carte.`); }
+  else if (s.reglages.pris === 'chasseur') { f.role = 'chasseur'; f.recharge = s.T + 2 * MIN; f.ultime = false; alerte(f, 'pris', 'Tu es pris', `${pourquoi ? pourquoi + ' ' : ''}Maintenant tu chasses avec les autres.`); }
   else { f.statut = 'elimine'; alerte(f, 'pris', 'Tu es pris', `${pourquoi ? pourquoi + ' ' : ''}Suis la fin de la chasse sur la carte.`); }
-  const reste = fugitifs(s).length; dire(s, p => p !== f, 'capture', `${f.nom} est pris`, `${c ? `Par ${c.nom}. ` : ''}${reste ? `Encore ${reste} en cavale.` : ''}`);
+  const reste = fugitifs(s).length; dire(s, p => p !== f, 'capture', `${f.nom} est ${dehors ? 'éliminé' : 'pris'}`, `${dehors ? pourquoi.replace('Tu es sorti de ta', 'Sorti de sa').replace('Tu es sorti', 'Sorti') + ' ' : ''}${c ? `Par ${c.nom}. ` : ''}${reste ? `Encore ${reste} en cavale.` : ''}`);
   if (allie) alerte(allie, 'rate', 'Ton pacte est tombé', `${f.nom} s’est fait prendre.`);
 }
 function tickContacts(s) {
@@ -310,10 +314,41 @@ function tickContacts(s) {
 }
 const aPortee = (s, h, f) => s.contacts.some(c => c.c === h.id && c.f === f.id) || (!h.seme && !introuvable(s, f) && frais(h) && frais(f) && dist(h.pos, f.pos) < CONTACT + flou(h) + flou(f));
 
+/* ---------------- cache-cache : planques et photos ---------------- */
+const T_BOUGER = 2 * MIN, ANNULER = 60e3, SURSEOIR = 20e3; // les deux derniers en temps réel
+const flouPhoto = p => Math.min((p.pos && p.pos.ac) || 0, 30); // la photo fait foi : on tolère plus d'erreur du GPS
+function sePlanquer(s, p, auto) {
+  if (!p.pos || (!auto && !frais(p))) return 'Position inconnue pour l’instant.'; if (!dansZone(s, p.pos, 25)) return 'Tu es hors de la zone de jeu.';
+  p.planque = { ...pt(p.pos), r: s.reglages.planque }; p.bouge = null; p.dehorsT = 0;
+  alerte(p, 'ok', auto ? 'Ta planque est posée ici' : 'Planqué', `Bouge comme tu veux dans le cercle de ${s.reglages.planque} m. Si tu en sors, tu as 10 s pour revenir.`);
+}
+function tickPlanques(s) {
+  const ch = chasseurs(s).filter(frais);
+  for (const p of fugitifs(s)) {
+    if (p.bouge != null && s.T >= p.bouge) p.bouge = null;
+    if (!p.planque && p.bouge == null) sePlanquer(s, p, true);
+    if (!frais(p)) continue; const d = Math.min(1e9, ...ch.map(c => dist(c.pos, p.pos)));
+    if (!p.proche && d < CONTACT) { p.proche = true; p.contacts++; alerte(p, 'contact', 'Chasseur tout près', 'À moins de 40 m. Ne bouge plus.'); } else if (p.proche && d > CONTACT_FIN) p.proche = false;
+  }
+}
+/* celui qui peut annuler une photo bidon : l'hôte, ou quelqu'un d'autre s'il est lui-même dans l'histoire */
+const arbitre = (s, x) => [s.joueurs.get(s.hote), ...tous(s)].find(q => q && q.ws && q.id !== x.f && q.id !== x.c);
+function prendreEnPhoto(s, c, f, d) {
+  const x = { n: s.priseN = (s.priseN || 0) + 1, f: f.id, c: c.id, t0: Date.now(), avant: { planque: f.planque, bouge: f.bouge, bouges: f.bouges, recharge: f.recharge, ultime: f.ultime } };
+  s.prises.push(x); if (s.prises.length > 12) s.prises.shift(); attraper(s, f, c); const a = arbitre(s, x); if (a) x.juge = a.id;
+  for (const q of tous(s)) envoyer(q.ws, { t: 'prise', n: x.n, par: c.nom, qui: f.nom, d, juge: q === a }); // relayée puis oubliée : rien n'est gardé
+}
+function annulerPrise(s, p, n) {
+  const x = s.prises.find(q => q.n === n), f = x && s.joueurs.get(x.f), c = x && s.joueurs.get(x.c); if (!x || !f || x.juge !== p.id || Date.now() - x.t0 > ANNULER) return;
+  s.prises = s.prises.filter(q => q !== x); Object.assign(f, { role: 'fugitif', statut: 'libre', pris: null, ...x.avant, dehorsT: 0, sursis: s.T + 2 * MIN }); if (f.bouge != null) f.bouge = Math.max(f.bouge, s.T + MIN);
+  if (c) { c.captures = Math.max(0, c.captures - 1); c.photoT = Date.now() + 56e3; } // une fausse photo coûte 1 min sans appareil
+  dire(s, null, 'objectif', 'Prise annulée', `${p.nom} a refusé la photo : ${f.nom} est de nouveau en cavale.`);
+}
+
 /* ---------------- fin de partie ---------------- */
 function terminer(s, arret) {
   if (s.phase === 'fin') return; const js = tous(s), T = Math.min(D(s), Math.max(0, s.T)), F0 = js.filter(p => p.depart === 'fugitif');
-  const ok = F0.filter(p => p.sorti || (!s.sorties && !p.pris)), gagnant = arret ? null : ok.length * 2 >= F0.length && ok.length ? 'fugitifs' : 'chasseurs';
+  const ok = F0.filter(p => p.sorti || (!s.sorties && !p.pris)), gagnant = arret ? null : ok.length && (cc(s) || ok.length * 2 >= F0.length) ? 'fugitifs' : 'chasseurs';
   Object.assign(s, { phase: 'fin', photo: null, pause: null, contacts: [], objs: [], finT: Date.now() });
   const titres = [], max = (l, f) => l.reduce((a, b) => (f(b) > (a ? f(a) : 0) ? b : a), null), add = (p, ti, tx) => { if (p) titres.push({ id: p.id, perso: p.perso, nom: p.nom, ti, tx }); };
   const a = max(js, p => p.metres); add(a, 'Marathonien', a && `${(a.metres / 1000).toFixed(1).replace('.', ',')} km parcourus`);
@@ -322,12 +357,12 @@ function terminer(s, arret) {
   const d = max(js, p => p.objectifs); add(d, 'Bricoleur', d && `${pluriel(d.objectifs, 'objectif')} réussi${d.objectifs > 1 ? 's' : ''}`);
   const e = max(js, p => p.trahisons); add(e, 'Judas', e && pluriel(e.trahisons, 'trahison'));
   add(ok.find(p => !p.contacts), 'Fantôme', 'Jamais approché');
-  const sort = p => p.depart === 'chasseur' ? 'chasseur' : p.sorti ? 'sorti' : p.pris ? 'pris' : s.sorties ? 'coince' : 'libre';
+  const sort = p => p.depart === 'chasseur' ? 'chasseur' : p.sorti ? 'sorti' : p.pris ? (p.pris.dehors ? 'elimine' : 'pris') : s.sorties ? 'coince' : 'libre';
   const tenu = p => p.sorti ? 1e12 - p.sorti.T : p.pris ? p.pris.T : p.depart === 'fugitif' ? 1e10 : -1;
   s.fin = { gagnant, T, titres, sortis: ok.length, total: F0.length, mode: s.reglages.mode,
     rangs: js.sort((x, y) => tenu(y) - tenu(x) || y.captures - x.captures).map(p => ({ id: p.id, nom: p.nom, perso: p.perso, sort: sort(p), T: p.sorti ? p.sorti.T : p.pris ? p.pris.T : T, par: p.pris && p.pris.par ? (s.joueurs.get(p.pris.par) || {}).nom : null, captures: p.captures, metres: Math.round(p.metres), objectifs: p.objectifs,
       gagne: !arret && (p.depart === 'chasseur' ? gagnant === 'chasseurs' : ok.includes(p) || (gagnant === 'fugitifs' && !p.pris && s.reglages.mode === 'classique')) })) };
-  const tx = `${ok.length} sur ${F0.length} ${s.sorties ? 'ont trouvé la sortie' : 'ont tenu jusqu’au bout'}.`;
+  const tx = `${ok.length} sur ${F0.length} ${s.sorties ? 'ont trouvé la sortie' : cc(s) ? 'sont restés cachés jusqu’au bout' : 'ont tenu jusqu’au bout'}.`;
   dire(s, null, 'fin', arret ? 'Partie arrêtée' : gagnant === 'fugitifs' ? 'Les fugitifs gagnent' : 'Les chasseurs gagnent', arret ? 'L’hôte a mis fin à la partie.' : tx);
   s.traces = { t: 'traces', zone: { ...pt(s.zone), r: s.rayon0, contour: s.zone.contour }, D: T, sorties: s.sorties ? s.sorties.l.map(q => ({ L: q.L, ...q.vrai, bonne: q.L === s.sorties.bonne })) : [], j: js.map(p => ({ id: p.id, nom: p.nom, pris: p.pris ? p.pris.T : null, sorti: p.sorti ? p.sorti.T : null, f: p.depart === 'fugitif', p: p.trace })) };
   for (const p of js) envoyer(p.ws, s.traces);
@@ -339,32 +374,40 @@ function battre(s, reel) {
   const now = Date.now(), dt = reel * VITESSE, d = D(s); s.T += dt;
   if (s.phase === 'cachette' && s.T >= 0) {
     s.phase = 'chasse'; s.T = 0;
-    dire(s, estC, 'go', 'La chasse commence', `${s.reglages.duree} min pour tous les avoir. Premier relevé dans 2 min.`); dire(s, estF, 'go', 'Les chasseurs partent', s.sorties ? 'Tiens bon, puis trouve la sortie.' : `Tiens ${s.reglages.duree} min.`);
+    dire(s, estC, 'go', 'La chasse commence', `${s.reglages.duree} min pour tous les ${cc(s) ? 'trouver' : 'avoir'}. Premier relevé dans 2 min.`);
+    for (const f of fugitifs(s)) if (f.pos && !dansZone(s, f.pos, 25)) f.sursis = MIN;
+    dire(s, estF, 'go', 'Les chasseurs partent', cc(s) ? 'Reste dans ta planque et ne fais pas de bruit.' : s.sorties ? 'Tiens bon, puis trouve la sortie.' : `Tiens ${s.reglages.duree} min.`);
   }
   for (const p of tous(s)) { const t = p.trace[p.trace.length - 1]; if (p.statut === 'libre' && p.pos && now - p.posT < 40e3 && (!t || s.T - t[0] >= 8000)) { const q = pt(p.pos); p.trace.push([Math.round(s.T), q.la, q.ln]); } }
   if (s.phase === 'cachette') return;
 
-  if (s.reglages.retrecit) { const cran = s.T > d * .7 ? 2 : s.T > d * .37 ? 1 : 0; if (cran > s.cran) { s.cran = cran; s.zone.r = Math.max(120, Math.round(s.rayon0 * (cran === 1 ? .8 : .62))); dire(s, p => p.statut === 'libre', 'zone', 'La zone rétrécit', 'Regarde la limite sur ta carte.'); } }
+  if (s.reglages.retrecit && !cc(s)) { const cran = s.T > d * .7 ? 2 : s.T > d * .37 ? 1 : 0; if (cran > s.cran) { s.cran = cran; s.zone.r = Math.max(120, Math.round(s.rayon0 * (cran === 1 ? .8 : .62))); dire(s, p => p.statut === 'libre', 'zone', 'La zone rétrécit', 'Regarde la limite sur ta carte.'); for (const f of fugitifs(s)) if (f.pos && !dansZone(s, f.pos, 25)) f.sursis = s.T + 3 * MIN; } }
+  if (cc(s)) tickPlanques(s);
   for (const p of tous(s)) {
     if (p.statut !== 'libre' || !p.pos) continue; const f = p.role === 'fugitif';
-    if (!dansZone(s, p.pos, Math.min(p.pos.ac || 0, 25))) {
-      if (!p.dehorsT) { p.dehorsT = s.T || 1; alerte(p, 'danger', 'Tu es hors zone', f ? 'Reviens vite : visible après 15 s, pris après 90 s cumulées.' : 'Reviens vite : visible des fugitifs après 15 s.'); }
-      if (f) { p.dehorsTotal += dt; if (p.dehorsTotal > HORS_MAX) { attraper(s, p, null, 'Trop de temps hors zone.'); continue; } }
-      if (s.T - p.dehorsT > HORS_GRACE) { if (p.expose <= s.T) dire(s, q => q.role !== p.role && q.statut === 'libre', 'releve', `${p.nom} est hors zone`, 'En direct tant qu’il est dehors.'); p.expose = s.T + 3 * S * VITESSE; p.exposePour = 'Tu es hors zone'; }
-    } else p.dehorsT = 0;
+    const flouZ = Math.min(p.pos.ac || 0, 25), ou = !dansZone(s, p.pos, flouZ) ? 'zone' : f && p.planque && dist(p.pos, p.planque) > p.planque.r + flouZ ? 'planque' : null;
+    if (ou) {
+      if (!p.dehorsT) { p.dehorsT = s.T || 1; p.dehorsR = now; const lieu = ou === 'zone' ? 'de la zone' : 'de ta planque';
+        if (f) alerte(p, 'urgence', 'Reviens', p.sursis > s.T ? `Tu es hors ${lieu}. Tu as ${Math.ceil((p.sursis - s.T) / MIN)} min pour rentrer, sinon tu es éliminé.` : `Tu sors ${lieu}. 10 s pour revenir, sinon tu es éliminé.`);
+        else alerte(p, 'danger', 'Tu es hors zone', 'Reviens vite : visible des fugitifs après 15 s.'); }
+      p.dehorsOu = ou;
+      if (f) { if (p.sursis > s.T) p.dehorsT = s.T; else if (s.T - p.dehorsT >= HORS_MAX && p.posT - p.dehorsR > 4000 / VITESSE) { attraper(s, p, null, ou === 'zone' ? 'Tu es sorti de la zone.' : 'Tu es sorti de ta planque.', true); continue; } } // il faut une 2e position dehors : un seul saut du GPS n'élimine personne
+      else if (s.T - p.dehorsT > HORS_GRACE) { if (p.expose <= s.T) dire(s, q => q.role !== p.role && q.statut === 'libre', 'releve', `${p.nom} est hors zone`, 'En direct tant qu’il est dehors.'); p.expose = s.T + 3 * S * VITESSE; p.exposePour = 'Tu es hors zone'; }
+    } else { p.dehorsT = 0; p.sursis = 0; }
     const perdu = now - p.posT > SIGNAL_PERDU;
     if (f && perdu && !p.perdu) { s.vues[p.id] = { ...pt(p.pos), r: 25, T: s.T, k: 'signal' }; alerte(p, 'danger', 'Ton GPS ne répond plus', 'Ta dernière position est affichée aux chasseurs. Rouvre Cavale.'); dire(s, estC, 'releve', `Signal perdu : ${p.nom}`, 'Sa dernière position est sur la carte.'); }
     p.perdu = perdu;
   }
   s.leurres = s.leurres.filter(l => l.fin > s.T); s.lampes = s.lampes.filter(l => l.fin > s.T); s.marques = s.marques.filter(m => s.T - m.T < 90 * S);
   for (const l of s.lampes) for (const f of fugitifs(s)) if (f.pos && !l.vus.has(f.id) && !introuvable(s, f) && dist(f.pos, l) < l.r) { l.vus.add(f.id); dire(s, estC, 'releve', 'Du mouvement sous le lampadaire', `Un fugitif passe près de celui de ${l.nom}.`); }
-  tickContacts(s);
+  if (!cc(s)) tickContacts(s);
   if (s.T >= s.releveT && s.releveT < d) { s.releveT += s.reglages.intervalle * MIN; if (s.panne) { s.panne = false; dire(s, null, 'rate', 'Relevé annulé', 'Panne de secteur.'); } else releve(s); }
-  if (s.reglages.objectifs && s.lieux.length >= LIEUX_MIN) poserObjectifs(s);
+  if (s.reglages.objectifs && !cc(s) && s.lieux.length >= LIEUX_MIN) poserObjectifs(s);
   s.objs = s.objs.filter(o => o.par || o.prog || (s.T < d * .93 && dist(o, s.zone) < s.zone.r + 30));
   for (const o of [...s.objs]) if (o.k === 'public') tickPublic(s, o, dt);
-  tickPhoto(s); tickSorties(s, dt);
+  if (!cc(s)) tickPhoto(s); tickSorties(s, dt);
   const reste = fugitifs(s);
+  if (!reste.length && s.prises.some(x => x.juge && now - x.t0 < SURSEOIR / VITESSE)) return; // la dernière photo peut encore être refusée
   if (!reste.length || (s.T >= d && (s.T >= d + MIN || !reste.some(f => f.tenu > 0)))) terminer(s);
 }
 
@@ -397,12 +440,13 @@ function vue(s, p) {
   if (p.puni > s.T) o.puni = Math.round(p.puni - s.T);
   if (s.photo) { const m = s.photo; if (m.camp === p.role) o.photo = { sujet: m.sujet, reste: Math.max(0, Math.round(m.fin - s.T)), attend: !!m.envoi }; else if (m.envoi && !m.envoi.votes.has(p.id)) o.juger = { n: m.envoi.n, sujet: m.sujet }; }
   if (enDirect(s, p)) o.expose = { pour: p.exposePour, reste: Math.round(p.expose - s.T), zone: !!p.dehorsT };
-  if (p.dehorsT) o.dehors = p.role === 'fugitif' ? Math.max(0, Math.round((HORS_MAX - p.dehorsTotal) / S)) : true;
+  if (p.dehorsT) o.dehors = p.role === 'fugitif' ? { ou: p.dehorsOu, reste: Math.max(0, Math.ceil((HORS_MAX - (s.T - p.dehorsT) + Math.max(0, p.sursis - s.T)) / S)) } : true;
   const cs = s.contacts.filter(c => c[chasse ? 'c' : 'f'] === p.id); if (cs.length) o.contact = { reste: Math.round(Math.max(...cs.map(c => c.fin)) - s.T), noms: cs.map(c => (s.joueurs.get(chasse ? c.f : c.c) || {}).nom) };
   if (!chasse) {
     const r = rayonHalo(s, p), h = o.halo = { r: Math.round(r), etat: 0, cotes: [] };
     if (moi && r) for (const c of chasseurs(s)) if (frais(c) && !c.seme) { const x = dist(moi, c.pos); if (x < r) { h.etat = Math.max(h.etat, x < r * .4 ? 2 : 1); h.cotes.push(Math.round(cap(moi, c.pos) / 45) * 45 % 360); } }
     if (introuvable(s, p)) o.introuvable = Math.round(p.fx.introuvable - s.T);
+    if (cc(s)) { o.planque = p.planque; o.bouges = p.bouges; if (p.bouge != null) o.bouge = Math.max(0, Math.round(p.bouge - s.T)); }
     o.codeCap = p.codeCap; if (p.demande) o.demande = { nom: (s.joueurs.get(p.demande.par) || {}).nom, reste: Math.max(0, p.demande.fin - Date.now()) };
     if (p.tenu > 0) o.tenir = { k: Math.min(1, p.tenu / p.besoin), reste: Math.max(0, Math.ceil((p.besoin - p.tenu) / S)), bloque: !!o.contact };
     if (s.sorties && s.sorties.etapeF === 2 && !p.aTente && !p.tente && moi) { const z = s.sorties.l.find(q => q.L !== s.sorties.elim && dist(moi, q) < s.sorties.r); if (z) o.tenter = z.L; }
@@ -412,7 +456,7 @@ function vue(s, p) {
     let n = 0; if (moi && !p.seme) { const k = actif(s, p, 'moustaches') ? 2 : 1, test = (q, r) => { const x = dist(moi, q); if (r && x < r * k) n = Math.max(n, x < r * k * .33 ? 3 : x < r * k * .66 ? 2 : 1); }; for (const f of fugitifs(s)) if (f.pos && !actif(s, f, 'courtjus')) test(f.pos, rayonHalo(s, f)); for (const l of s.leurres) test(l, serre(s.ech * .28, 90, 280) * s.halo); }
     o.flair = n;
     if (p.cible && p.cible.fin > s.T) { const f = s.joueurs.get(p.cible.id); if (f && estF(f) && f.pos && moi) o.cap = Math.round(cap(moi, f.pos)); }
-    o.touchables = s.phase !== 'chasse' ? [] : fugitifs(s).filter(f => aPortee(s, p, f)).map(f => ({ id: f.id, attend: !!f.demande }));
+    o.touchables = s.phase !== 'chasse' || cc(s) ? [] : fugitifs(s).filter(f => aPortee(s, p, f)).map(f => ({ id: f.id, attend: !!f.demande }));
   }
   const ca = s.canal[canalDe(s, p)]; if (ca && ca.fin > Date.now() && ca.id !== p.id) o.parle = (s.joueurs.get(ca.id) || {}).nom;
   return o;
@@ -463,8 +507,9 @@ function agir(s, p, m) {
       if (n.duree != null) r.duree = Math.round(borne(n.duree, 10, 90, 30));
       if (n.cachette != null) r.cachette = Math.round(borne(n.cachette, 1, 15, 5));
       if (n.intervalle != null) r.intervalle = Math.round(borne(n.intervalle, 1, 10, 4));
+      if (n.planque != null) r.planque = Math.round(borne(n.planque, 30, 200, 50) / 10) * 10;
       if (n.chasseurs != null) r.chasseurs = Math.round(borne(n.chasseurs, 0, MAX_JOUEURS - 1, 0));
-      if (['chasseur', 'elimine'].includes(n.pris)) r.pris = n.pris; if (['classique', 'pacte'].includes(n.mode)) r.mode = n.mode;
+      if (['chasseur', 'elimine'].includes(n.pris)) r.pris = n.pris; if (['cache', 'classique', 'pacte'].includes(n.mode)) r.mode = n.mode;
       for (const k of ['objectifs', 'photo', 'sorties', 'retrecit']) if (typeof n[k] === 'boolean') r[k] = n[k];
       return pousser(s);
     }
@@ -488,17 +533,29 @@ function agir(s, p, m) {
     case 'marque': { const q = point(m); if (!jeu || !libre || !q) return; s.marques = s.marques.filter(x => x.id !== p.id); s.marques.push({ id: p.id, nom: p.nom, camp: p.role, ...pt(q), T: s.T }); for (const x of equipe(s, p)) alerte(x, 'ok', `${p.nom} a posé un repère`, 'Il est sur la carte.'); return pousser(s); }
     case 'pouvoir': pouvoir(s, p, !!m.gros); return pousser(s);
     case 'code': {
-      if (!chasse || !estC(p)) return; if (Date.now() < p.bloqueCode) return info(p, 'Trop d’essais. Attends quelques secondes.');
+      if (!chasse || !estC(p) || cc(s)) return; if (Date.now() < p.bloqueCode) return info(p, 'Trop d’essais. Attends quelques secondes.');
       const f = fugitifs(s).find(q => q.codeCap === String(m.v) && aPortee(s, p, q));
       if (!f) { if (++p.essaisCode >= 5) { p.essaisCode = 0; p.bloqueCode = Date.now() + 20e3; } return info(p, 'Ce code ne correspond à aucun fugitif autour de toi.'); }
       p.essaisCode = 0; attraper(s, f, p); return pousser(s);
     }
     case 'toucher': {
-      if (!chasse || !estC(p) || !autre || !estF(autre) || autre.demande || !aPortee(s, p, autre)) return;
+      if (!chasse || cc(s) || !estC(p) || !autre || !estF(autre) || autre.demande || !aPortee(s, p, autre)) return;
       if (Date.now() - autre.refusT < 10e3) return info(p, `${autre.nom} vient de refuser. Demande-lui son code.`);
       autre.demande = { par: p.id, fin: Date.now() + 25e3 }; alerte(autre, 'contact', `${p.nom} dit t’avoir touché`, 'Réponds sur Cavale. Sans réponse, tu es pris.'); return pousser(s);
     }
     case 'avouer': { if (!estF(p) || !p.demande || s.pause) return; const c = s.joueurs.get(p.demande.par); if (m.ok) attraper(s, p, c); else { p.demande = null; p.refusT = Date.now(); if (c) alerte(c, 'rate', `${p.nom} dit que non`, 'Il faut vraiment le toucher, ou scanner son code.'); } return pousser(s); }
+    case 'planquer': { if (!jeu || s.pause || !cc(s) || !estF(p) || !(s.phase === 'cachette' || p.bouge != null)) return; const err = sePlanquer(s, p); if (err) info(p, err); return pousser(s); }
+    case 'bouger': if (!chasse || !cc(s) || !estF(p) || !p.planque || p.bouges < 1) return; p.bouges--; p.planque = null; p.dehorsT = 0; p.bouge = s.T + T_BOUGER; alerte(p, 'objectif', 'Tu changes de planque', '2 min pour te cacher ailleurs. On peut te prendre en route.'); return pousser(s);
+    case 'prise': { // cache-cache : la photo suffit, sans contact ni accord
+      if (!chasse || !cc(s) || !estC(p)) return; const now = Date.now(); if (now - p.photoT < 4000) return info(p, `Attends encore ${Math.ceil((p.photoT + 4000 - now) / 1000)} s avant la prochaine photo.`);
+      if (typeof m.d !== 'string' || m.d.length > 140000 || !/^data:image\/jpeg;base64,[A-Za-z0-9+/=]+$/.test(m.d)) return info(p, 'Photo illisible, reprends-la.'); if (!frais(p)) return info(p, 'Ton GPS ne répond pas. Attends quelques secondes et recommence.');
+      p.photoT = now; const l = fugitifs(s).filter(f => f.pos && dist(p.pos, f.pos) < CONTACT + flouPhoto(p) + flouPhoto(f)).sort((a, b) => dist(a.pos, p.pos) - dist(b.pos, p.pos));
+      if (!l.length) return alerte(p, 'rate', 'Photo refusée', 'Aucun fugitif à moins de 40 m de toi.');
+      if (l.length === 1) { prendreEnPhoto(s, p, l[0], m.d); return pousser(s); }
+      p.prise = { d: m.d, T: now, ids: l.map(f => f.id) }; return envoyer(p.ws, { t: 'quiEst', l: l.map(f => ({ id: f.id, nom: f.nom, perso: f.perso })) });
+    }
+    case 'quiEst': { const x = p.prise; p.prise = null; if (!x || !chasse || !estC(p) || !autre || !estF(autre) || !x.ids.includes(autre.id) || Date.now() - x.T > 60e3) return; prendreEnPhoto(s, p, autre, x.d); return pousser(s); }
+    case 'annuler': if (jeu && cc(s)) { annulerPrise(s, p, m.n); pousser(s); } return;
     case 'rendre': if (chasse && estF(p)) { attraper(s, p, null); pousser(s); } return;
     case 'objDebut': {
       const o = s.objs.find(x => x.id === m.o); if (!chasse || !libre || !o || !o.jeu || !p.pos || OBJ[o.k].camp !== (p.role === 'chasseur' ? 'C' : 'F')) return;
@@ -592,7 +649,7 @@ function servir(req, res, base) {
     req.on('end', () => {
       const rep = (c, o) => { res.writeHead(c, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(JSON.stringify(o)); };
       let m; try { m = JSON.parse(corps); } catch (e) { return rep(400, {}); } const s = m && salons.get(String(m.code)), p = s && secretOk(m.secret) && trouver(s, m.secret); if (!p) return rep(404, { fini: true });
-      if (m.la != null) recevoirPos(s, p, m); const n = Number(m.seq); rep(200, { seq: p.seq, phase: s.phase, a: Number.isFinite(n) && n >= 0 ? p.alertes.filter(e => e.n > n) : [] });
+      if (m.la != null) recevoirPos(s, p, m); const n = Number(m.seq); rep(200, { seq: p.seq, phase: s.phase, a: Number.isFinite(n) && n >= 0 ? p.alertes.filter(e => e.n > n && (!cc(s) || !enJeu(s) || !estF(p) || ['urgence', 'pris', 'fin'].includes(e.k))) : [] });
     }); return true;
   }
   if (req.method !== 'GET' && req.method !== 'HEAD') return false;

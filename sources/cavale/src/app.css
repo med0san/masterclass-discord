@@ -146,3 +146,5 @@ dialog{border:0;padding:0;margin:auto auto 0;width:100%;max-width:560px;max-heig
 @media (max-width:370px){.act b{font-size:11px}.insigne b{font-size:12px}.chrono b{font-size:23px;min-width:72px}}
 @media (max-height:700px){.piste{top:50%;height:19%}.btn.geant{min-height:58px;font-size:19px}.fichePerso.grande{height:236px}.fichePerso.grande>img{height:240px}}
 #zoneBtns{flex-wrap:wrap}#zoneBtns .terrain{flex:1 0 100%}#barreSalon>.terrain{margin-bottom:11px}
+.btn.qui{justify-content:flex-start;gap:12px}#touches .btn .i3d{margin-right:8px}.rangs .elimine em{color:#ff6f86}
+.radioB{position:relative;height:60px;align-content:center;gap:1px}.radioB small{font:700 11px/1 Texte,sans-serif;color:#fff}.radioB .barre{display:none}.radioB.coupee{background:linear-gradient(#e0344f,#a81c39)}.radioB.coupee .barre{display:block}.radioB[hidden]{display:none}.act.coupee .i3d{filter:grayscale(1) opacity(.55)}

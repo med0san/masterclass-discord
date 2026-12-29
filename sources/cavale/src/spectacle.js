@@ -22,9 +22,9 @@ export const accueil = (() => {
 
 /* début de partie : ton camp, en plein écran */
 let fermerRev = 0;
-export function revelation({ role, perso, minutes, allies }) {
+export function revelation({ role, perso, minutes, allies, cache }) {
   const z = $('revelation'), f = role === 'fugitif', c = f ? '#1fe0c4' : '#ff3d6e'; clearTimeout(fermerRev);
-  z.className = f ? 'f' : 'c'; z.innerHTML = `${rayons(c)}<div class="bandes"><i></i><i></i><i></i></div><p class="tues">Tu es</p><h2 class="grosRole">${[...(f ? 'Fugitif' : 'Chasseur')].map((l, i) => `<span style="--i:${i}">${l}</span>`).join('')}</h2>${image(perso, 'pose', 'heros')}<p class="consigne">${f ? `${minutes} min pour disparaître. Reste dans la zone.` : `Laisse-leur ${minutes} min d’avance, puis attrape-les tous.`}</p>${allies ? `<p class="allies">${allies}</p>` : ''}<button class="btn blanc">C’est parti</button>`;
+  z.className = f ? 'f' : 'c'; z.innerHTML = `${rayons(c)}<div class="bandes"><i></i><i></i><i></i></div><p class="tues">Tu es</p><h2 class="grosRole">${[...(f ? 'Fugitif' : 'Chasseur')].map((l, i) => `<span style="--i:${i}">${l}</span>`).join('')}</h2>${image(perso, 'pose', 'heros')}<p class="consigne">${f ? cache ? `${minutes} min pour te cacher. Une fois en place, appuie sur « Je me planque ici ».` : `${minutes} min pour disparaître. Reste dans la zone.` : cache ? `Laisse-leur ${minutes} min, puis trouve-les et prends-les en photo.` : `Laisse-leur ${minutes} min d’avance, puis attrape-les tous.`}</p>${allies ? `<p class="allies">${allies}</p>` : ''}<button class="btn blanc">C’est parti</button>`;
   z.hidden = false; const fin = () => { clearTimeout(fermerRev); if (z.hidden || z.classList.contains('sort')) return; z.classList.add('sort'); setTimeout(() => { z.hidden = true; z.innerHTML = ''; }, calme ? 0 : 480); };
   z.onclick = fin; fermerRev = setTimeout(fin, 7000);
 }

@@ -29,3 +29,9 @@ Les scripts Blender sont dans `3d/` (`pip install bpy`). `lot.py` rend les perso
 ## Terrains tout prêts
 `cavale/terrains.js` : un contour exact (au lieu d'un cercle) et des lieux de jeu choisis à l'avance. L'hôte voit le bouton « Terrain : … » s'il est à moins de 6 km. La Poudrerie = la partie du parc au sud du canal. `re` est le rayon d'un cercle de même surface : il règle la taille des halos et des relevés. Test : `TERRAIN=poudrerie node test/partie.mjs` et `python3 test/terrain.py`.
 Les canaux et les rivières comptent comme les voies ferrées : le jeu ne place rien de l'autre côté.
+
+## Cache-cache (mode par défaut)
+`reglages.mode = 'cache'`. Chaque fugitif pose une planque (`planquer`, rayon `reglages.planque`), peut en changer une fois (`bouger`, 2 min). Relevé = cercle autour de la planque, qui rétrécit de 14 % à chaque fois (`rayonPlanque`). Capture = photo (`prise`), sans contact ni accord : fugitif à moins de 40 m, plus l'erreur du GPS. La photo est relayée à tous et jamais gardée. L'arbitre (l'hôte, ou un autre joueur s'il est concerné) peut l'annuler (`annuler`).
+Dans tous les modes, un fugitif hors zone (ou hors planque) est éliminé après 10 s, avec un délai de 3 min si c'est la zone qui a rétréci.
+Radio : bouton casque chez les fugitifs, coupée d'office au départ de la chasse en cache-cache.
+Tests : `node test/cache.mjs` et `python3 test/cache-ecrans.py`.
